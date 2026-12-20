@@ -94,6 +94,7 @@ src/mirame/
 ├── herramientas.py  ffmpeg incluido, lectura del video sin ffprobe y acceso directo
 ├── config.py       claves de IA (archivo y variables de entorno)
 ├── rutas.py        carpeta de datos (~/Mirame)
+├── red.py          probar IPv4 antes que IPv6, para redes con IPv6 sin salida
 ├── progreso.py     avance por etapas y cancelación de tareas largas
 ├── web/            la app local: servidor (stdlib), cola de trabajos y página
 └── assets/

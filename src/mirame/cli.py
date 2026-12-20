@@ -376,6 +376,9 @@ def construir() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
+    from . import red
+
+    red.preferir_ipv4()   # en redes con IPv6 sin salida, cada conexión esperaría de más
     ap = construir()
     a = ap.parse_args(argv)
     if a.cmd is None:

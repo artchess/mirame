@@ -18,6 +18,7 @@ Todos los cambios relevantes de Mírame. El formato sigue [Keep a Changelog](htt
 
 ### Arreglado
 
+- En redes que entregan una dirección IPv6 sin salida a internet, cada conexión a YouTube o a la IA esperaba de 20 segundos a varios minutos antes de usar IPv4, y un análisis podía tardar horas. Ahora Mírame prueba IPv4 primero.
 - La transcripción detecta cuando Whisper se queda repitiendo una frase o unas palabras sobre silencio o música, vuelve a pedir solo esa parte en pedazos más cortos y descarta las frases inventadas.
 - Con Groq, las consultas al modelo de lenguaje piden una respuesta más larga (hasta 16 000 tokens). Antes Groq la cortaba en unos 3000, razonamiento incluido, y la estructura del sermón fallaba con un error 400 (`json_validate_failed`).
 
