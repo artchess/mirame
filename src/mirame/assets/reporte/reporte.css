@@ -179,6 +179,9 @@ body.ver-sermon .sermon { display: flex; flex-direction: column; }
 .pasos p, .pasajes p, .climax p { margin-bottom: 2px; }
 .pasos .para { color: var(--tenue); font-size: 13px; }
 .pasajes > li { padding-top: 5px; padding-bottom: 5px; }
+.muletillas > li { padding: 8px 8px 8px 6px; }
+.muletillas .cab { display: flex; gap: 4px 8px; align-items: baseline; flex-wrap: wrap; }
+.muletillas .momentos { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
 .climax { background: #fdf6e3; }
 
 /* Franja de capítulos sobre la cinta */

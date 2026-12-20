@@ -9,7 +9,8 @@ que evalúa un sermón quiere ubicar rápido, cada cosa con su minuto y segundo:
 - el argumento, cómo se desarrolla, y el clímax;
 - cómo se conectó el pasaje con el evangelio de Cristo y qué aspectos se mencionaron;
 - las aplicaciones a la congregación;
-- los pasajes bíblicos citados.
+- los pasajes bíblicos citados;
+- las muletillas del predicador: cuáles son, cuántas veces y dónde; o que no tiene.
 
 El modelo señala cada momento con el número de una frase de `transcripcion.json`; los
 tiempos salen de ahí, no del modelo. Produce `estructura.json` (lo que muestra el
@@ -33,6 +34,10 @@ TRAMO_PASAJES = 8 * 60       # s de transcripción por consulta al buscar pasaje
 SOLAPE = 30                  # s repetidos entre consultas para no cortar una cita
 MISMA_CITA = 45              # s: la misma referencia repetida en menos de esto es una sola cita
 EN_PARALELO = 3              # consultas simultáneas al modelo
+MULETILLA_MINIMO = 3         # veces: con menos, la expresión es ocasional, no una muletilla
+MULETILLA_CADA = 5 * 60      # s: y tiene que aparecer, en promedio, al menos una vez en este tiempo
+MULETILLA_PALABRAS = 5       # una muletilla es corta: lo que pase de estas palabras no lo es
+EJEMPLOS_MULETILLA = 3       # frases de ejemplo que se guardan de cada una
 
 TIPOS_PARTE = ("introduccion", "lectura", "punto", "conclusion", "oracion", "otro")
 NOMBRES_PARTE = {"introduccion": "Introducción", "lectura": "Lectura del pasaje", "punto": "Punto",
@@ -212,6 +217,34 @@ en la frase donde lo lee.
 no sabes cuál es, omítelo.
 - Lista vacía si no hay."""
 
+INSTRUCCIONES_MULETILLAS = """Eres un profesor de oratoria que marca las muletillas de un predicador en su sermón.
+
+""" + COMUN + """
+
+{"muletillas": [
+ {"desde": id de la frase donde la dice,
+  "muletilla": "la palabra o expresión, en minúsculas y sin signos: «o sea», «este», «verdad»",
+  "veces": cuántas veces la dice como muletilla en esa frase}
+]}
+
+Criterios:
+- Una muletilla es una palabra o expresión corta que el predicador repite por costumbre, para \
+llenar una pausa o apoyarse mientras piensa, y que no añade nada: si se quita, la frase dice lo \
+mismo. Ejemplos: «eh», «este», «o sea», «bueno», «pues», «entonces», «digamos», «básicamente», \
+«¿verdad?», «¿no?», «¿sí?», «¿amén?», «¿me explico?», y también «hermanos», «gloria a Dios» o \
+«aleluya» cuando los intercala a cada rato sin que vengan al caso.
+- Marca CADA vez que aparece, en la frase donde está. Escribe la misma muletilla siempre igual, \
+con las palabras tal como salen en la transcripción.
+- Si dice dos seguidas («pues bueno», «entonces, este»), márcalas por separado: una entrada \
+para cada una.
+- NO la marques cuando la palabra dice algo: «este pasaje», «este hombre»; «entonces» como \
+consecuencia («si Dios es fiel, entonces…») o para seguir un relato; «bueno» como adjetivo; \
+«la verdad» como sustantivo; «amén» al terminar una oración; «hermanos» al saludar o al llamar \
+la atención de la congregación para decirle algo. En la duda, no la marques.
+- No cuentan las palabras del texto bíblico cuando lo lee, ni lo que repite a propósito para \
+dar énfasis.
+- Lista vacía si no hay."""
+
 
 # ---------------------------------------------------------------- consultas
 def _listado(frases: list[dict], ids) -> str:
@@ -250,10 +283,12 @@ def analizar(carpeta: Path, progreso: Progreso | None = None) -> dict:
     completo = cabecera + _listado(frases, range(len(frases)))
     consultas = [("estructura", INSTRUCCIONES_ESTRUCTURA, completo),
                  ("evangelio", INSTRUCCIONES_EVANGELIO, completo)]
-    consultas += [("pasajes", INSTRUCCIONES_PASAJES, _listado(frases, ids)) for ids in _tramos(frases)]
+    tramos = _tramos(frases)
+    consultas += [("pasajes", INSTRUCCIONES_PASAJES, _listado(frases, ids)) for ids in tramos]
+    consultas += [("muletillas", INSTRUCCIONES_MULETILLAS, _listado(frases, ids)) for ids in tramos]
 
     progreso.aviso(f"{len(frases)} frases · {len(consultas)} consultas a {modelo}", 0.0)
-    respuestas: dict[str, list[dict]] = {"estructura": [], "evangelio": [], "pasajes": []}
+    respuestas: dict[str, list[dict]] = {"estructura": [], "evangelio": [], "pasajes": [], "muletillas": []}
     ejecutor = ThreadPoolExecutor(max_workers=EN_PARALELO)
     try:
         pendientes = {ejecutor.submit(consultar_json, url, llave, modelo, instrucciones, texto, progreso): nombre
@@ -264,7 +299,8 @@ def analizar(carpeta: Path, progreso: Progreso | None = None) -> dict:
     finally:
         ejecutor.shutdown(wait=False, cancel_futures=True)
 
-    datos = normalizar(respuestas["estructura"][0], respuestas["evangelio"][0], respuestas["pasajes"], frases)
+    datos = normalizar(respuestas["estructura"][0], respuestas["evangelio"][0], respuestas["pasajes"], frases,
+                       respuestas["muletillas"])
     datos = {"modelo": modelo, "generado": date.today().isoformat(), **datos}
     guardar(carpeta, datos)
     return datos
@@ -294,15 +330,21 @@ def _titulo(carpeta: Path) -> str:
 
 
 # ---------------------------------------------------------------- normalizar
-def _frase(frases: list[dict], valor) -> dict | None:
-    """La frase que el modelo señaló con su id, o None si el id no existe."""
+def _indice(frases: list[dict], valor) -> int | None:
+    """El número de la frase que el modelo señaló con su id, o None si el id no existe."""
     if isinstance(valor, bool) or valor is None:
         return None
     try:
         i = int(str(valor).strip().strip("[]"))
     except ValueError:
         return None
-    return frases[i] if 0 <= i < len(frases) else None
+    return i if 0 <= i < len(frases) else None
+
+
+def _frase(frases: list[dict], valor) -> dict | None:
+    """La frase que el modelo señaló con su id, o None si el id no existe."""
+    i = _indice(frases, valor)
+    return None if i is None else frases[i]
 
 
 IDS_EN_TEXTO = re.compile(r"\s*\[\d+(\s*[-–,y]\s*\d+)*\]")
@@ -344,9 +386,13 @@ def _sin_acentos(t: str) -> str:
     return t.lower().translate(str.maketrans("áéíóúü", "aeiouu"))
 
 
-def normalizar(estructura: dict, evangelio: dict, pasajes: list[dict], frases: list[dict]) -> dict:
+def normalizar(estructura: dict, evangelio: dict, pasajes: list[dict], frases: list[dict],
+               muletillas: list[dict] | None = None) -> dict:
     """Las respuestas del modelo → el contenido de estructura.json: ids de frase convertidos
-    a segundos, listas ordenadas y sin elementos que apunten a frases que no existen."""
+    a segundos, listas ordenadas y sin elementos que apunten a frases que no existen.
+
+    `muletillas` son las respuestas de esa consulta, una por ventana. Con None (no se
+    preguntó), el resultado no trae esa sección."""
     fin_total = frases[-1]["fin"] if frases else 0.0
     estructura, evangelio = _dic(estructura), _dic(evangelio)
 
@@ -440,13 +486,16 @@ def normalizar(estructura: dict, evangelio: dict, pasajes: list[dict], frases: l
                                  "se_apoya_en": _txt(ap.get("se_apoya_en"), 400), "cita": _txt(ap.get("cita"), 400)})
     aplicaciones.sort(key=lambda x: x["inicio"])
 
-    return {
+    datos = {
         "tema": _txt(estructura.get("tema")), "pasaje_principal": _txt(estructura.get("pasaje_principal"), 120),
         "resumen": _txt(estructura.get("resumen"), 1200), "estructura": forma,
         "introduccion": introduccion, "partes": partes,
         "argumento": argumento, "climax": climax, "evangelio": conexion, "aplicaciones": aplicaciones,
         "pasajes": _pasajes(pasajes, frases),
     }
+    if muletillas is not None:
+        datos["muletillas"] = _muletillas(muletillas, frases)
+    return datos
 
 
 def _clave_referencia(referencia: str) -> str:
@@ -481,6 +530,88 @@ def _pasajes(respuestas: list[dict], frases: list[dict]) -> list[dict]:
         ultimo[clave] = p
         salida.append(p)
     return salida
+
+
+def _palabras(t: str) -> list[str]:
+    return re.findall(r"\w+", _sin_acentos(t))
+
+
+def _apariciones(expresion: tuple[str, ...], texto: str) -> int:
+    """Cuántas veces está la expresión, palabra por palabra, en el texto."""
+    palabras, n = _palabras(texto), len(expresion)
+    return sum(tuple(palabras[i:i + n]) == expresion for i in range(len(palabras) - n + 1))
+
+
+def _muletillas(respuestas: list[dict], frases: list[dict]) -> dict:
+    """Une lo que el modelo marcó en todas las ventanas y lo cuenta.
+
+    El modelo decide qué es muletilla y qué no («este pasaje» no lo es). Aquí se comprueba
+    que cada una esté de verdad en la frase señalada (o en una vecina: a veces se corre una),
+    y de ahí salen las veces y los minutos. Lo que no está en la transcripción se descarta.
+    La que casi siempre va entre signos de pregunta se muestra así: «¿no?», «¿verdad?».
+
+    Es muletilla la expresión que aparece al menos MULETILLA_MINIMO veces y, en promedio,
+    al menos una vez cada MULETILLA_CADA segundos. Las demás quedan como ocasionales."""
+    veces: dict[tuple[int, tuple[str, ...]], int] = {}      # (frase, expresión) → veces en esa frase
+    nombres: dict[tuple[str, ...], str] = {}
+    preguntas: dict[tuple[str, ...], set[int]] = {}         # frases donde va entre signos de pregunta: «¿no?»
+    for r in respuestas:
+        for m in _lista(_dic(r).get("muletillas")):
+            i = _indice(frases, m.get("desde"))
+            nombre = _txt(m.get("muletilla"), 60).lower().strip(" ¿?¡!.,;:…-")
+            expresion = tuple(_palabras(nombre))
+            if i is None or not expresion or len(expresion) > MULETILLA_PALABRAS:
+                continue
+            donde = next((j for j in (i, i - 1, i + 1)
+                          if 0 <= j < len(frases) and _apariciones(expresion, frases[j]["texto"])), None)
+            if donde is None:
+                continue
+            try:
+                dichas = int(m.get("veces") or 1)
+            except (TypeError, ValueError):
+                dichas = 1
+            n = min(max(dichas, 1), _apariciones(expresion, frases[donde]["texto"]))
+            veces[(donde, expresion)] = max(veces.get((donde, expresion), 0), n)   # las ventanas se solapan
+            nombres.setdefault(expresion, nombre)
+            dicha = r"\W+".join(map(re.escape, expresion))
+            if re.search(rf"¿\s*{dicha}\b|\b{dicha}\s*\?", _sin_acentos(frases[donde]["texto"])):
+                preguntas.setdefault(expresion, set()).add(donde)
+
+    duracion = frases[-1]["fin"] - frases[0]["inicio"] if frases else 0.0
+    por_expresion: dict[tuple[str, ...], list[tuple[int, int]]] = {}
+    for (i, expresion), n in sorted(veces.items()):
+        por_expresion.setdefault(expresion, []).append((i, n))
+
+    lista, ocasionales = [], []
+    for expresion, donde in por_expresion.items():
+        if 2 * len(preguntas.get(expresion, ())) >= len(donde):     # casi siempre la dice preguntando
+            nombres[expresion] = f"¿{nombres[expresion]}?"
+        total = sum(n for _, n in donde)
+        if total < MULETILLA_MINIMO or duracion / total > MULETILLA_CADA:
+            ocasionales.append({"muletilla": nombres[expresion], "veces": total})
+            continue
+        cuantos = min(EJEMPLOS_MULETILLA, len(donde))       # repartidos a lo largo del sermón
+        ejemplos = [donde[k * len(donde) // cuantos][0] for k in range(cuantos)]
+        lista.append({"muletilla": nombres[expresion], "veces": total, "cada": round(duracion / total, 1),
+                      "momentos": [{**_momento(frases[i]), "veces": n} for i, n in donde],
+                      "ejemplos": [{**_momento(frases[i]), "cita": _txt(frases[i]["texto"], 300)} for i in ejemplos]})
+    lista.sort(key=lambda x: (-x["veces"], x["muletilla"]))
+    ocasionales.sort(key=lambda x: (-x["veces"], x["muletilla"]))
+    total = sum(x["veces"] for x in lista)
+    return {"hay": bool(lista), "total": total, "cada": round(duracion / total, 1) if total else None,
+            "lista": lista, "ocasionales": ocasionales}
+
+
+def cada_cuanto(segundos: float) -> str:
+    """«una cada 40 segundos», «una cada 2,5 minutos»: cada cuánto aparece, dicho como se dice."""
+    if segundos < 90:
+        return f"una cada {max(1, round(segundos))} segundos"
+    minutos = segundos / 60
+    return f"una cada {minutos:.1f} minutos".replace(".", ",") if minutos < 10 else f"una cada {round(minutos)} minutos"
+
+
+SIN_SONIDOS = ("La transcripción automática suele omitir sonidos como «eh» o «mmm»: "
+               "esas pausas no entran en la cuenta.")
 
 
 # ---------------------------------------------------------------- texto
@@ -567,4 +698,20 @@ def texto(e: dict, titulo: str = "") -> str:
         lineas.append("No se encontraron pasajes citados.")
     for p in e["pasajes"]:
         lineas.append(f"- **{p['minuto']}** · {p['referencia']} ({NOMBRES_PASAJE[p['tipo']]})" + (f": {p['nota']}" if p["nota"] else ""))
+
+    mul = e.get("muletillas")           # los análisis anteriores no las traen
+    if mul:
+        lineas += ["", "## Muletillas", ""]
+        if mul["hay"]:
+            lineas += [f"Se contaron {mul['total']}: {cada_cuanto(mul['cada'])} en promedio.", ""]
+        else:
+            lineas.append("No se detectaron muletillas.")
+        for m in mul["lista"]:
+            lineas.append(f"- **«{m['muletilla']}»** · {m['veces']} veces, {cada_cuanto(m['cada'])} · "
+                          + ", ".join(x["minuto"] for x in m["momentos"]))
+            lineas += [f"  - {x['minuto']} · «{x['cita']}»" for x in m["ejemplos"]]
+        if mul["ocasionales"]:
+            lineas += ["", "Ocasionales, sin llegar a muletilla: "
+                       + ", ".join(f"«{x['muletilla']}» ({x['veces']})" for x in mul["ocasionales"]) + "."]
+        lineas += ["", f"*{SIN_SONIDOS}*"]
     return "\n".join(lineas)
