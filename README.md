@@ -182,9 +182,9 @@ Antes de empezar, Mírame te dice cuánto tardará en tu computadora y te avisa 
 
 Con una clave de IA puedes marcar además «Separar la lectura bíblica y la oración» y «Analizar la estructura del sermón».
 
-**Biblioteca.** Los análisis guardados, con sus cifras principales. Desde aquí abres el reporte, separas la lectura bíblica o analizas la estructura de un análisis que ya tienes, o lo borras. Abajo puedes vaciar la caché de videos descargados para liberar espacio; tus análisis no se tocan.
+**Biblioteca.** Los análisis guardados, con sus cifras principales. Desde aquí abres el reporte, separas la lectura bíblica o analizas la estructura de un análisis que ya tienes, lo publicas para compartirlo, o lo borras. Abajo puedes vaciar la caché de videos descargados para liberar espacio; tus análisis no se tocan.
 
-**Ajustes.** Las claves de IA. Son opcionales (ver abajo).
+**Ajustes.** Las claves de IA y el servicio para publicar. Los dos son opcionales (ver abajo).
 
 **En el reporte:** espacio reproduce y pausa, ← y → saltan 5 segundos, `R` cambia a la vista de resumen sin video. **Capturar** guarda un PNG del momento actual en la carpeta `capturas/` del análisis.
 
@@ -246,6 +246,27 @@ Las claves se guardan en `~/Mirame/configuracion.json`, con permisos de lectura 
 | `MIRAME_LLM_URL`, `MIRAME_LLM_KEY`, `MIRAME_LLM_MODELO` | Otro modelo compatible con OpenAI para las lecturas y la estructura (URL terminada en `/v1`) |
 | `MIRAME_DATOS` | Otra carpeta de datos en lugar de `~/Mirame` |
 
+### Publicar un análisis (opcional)
+
+Mírame es local: tus análisis no salen de tu computadora. Si quieres que alguien más vea uno, puedes **publicarlo**: se suben el reporte y el video a un servicio, y recibes un enlace. Quien lo abre escribe una contraseña que tú eliges y ve el reporte en su navegador, sin instalar nada.
+
+Hace falta un servicio de Mírame Publica. Quien lo administra te da dos datos: la dirección del servicio y tu clave de publicador. El servicio es un proyecto aparte, [`mirame-publica`](https://github.com/artchess/mirame-publica), por si quieres montar el tuyo.
+
+1. En **Ajustes → Publicar análisis**, escribe la dirección y la clave. «Probar» comprueba que funcionan.
+2. En la **Biblioteca**, pulsa **Publicar** en un análisis y elige la contraseña. Puedes decidir cuántos días funciona el enlace y cuántas horas dura cada acceso.
+3. Copia el enlace y compártelo. **La contraseña va por otro medio:** no forma parte del enlace ni se guarda en la carpeta del análisis.
+
+Después puedes **Actualizar publicación** (sube solo lo que cambió; el enlace no cambia) o **Despublicar** (el enlace deja de funcionar y se borra lo subido; tu análisis local no se toca).
+
+Qué conviene saber:
+
+- Se suben solo `reporte.html` y `video.mp4`. El reporte que se sube es una copia sin rutas de tu computadora.
+- El reporte se adapta al teléfono: quien lo recibe puede verlo ahí, con el video fijo arriba mientras recorre lo demás. Si solo quiere leer el análisis, **Ocultar video** lo quita de la vista y deja fija una barra con reproducir, el reloj y **Mostrar video**; el sermón se sigue oyendo si se estaba reproduciendo.
+- Quien tiene el enlace y la contraseña puede pasárselos a otra persona, y quien puede ver el video puede guardarlo.
+- Sin la dirección y la clave configuradas, Mírame no publica nada y se comporta como siempre.
+
+También se pueden dar por variables de entorno: `MIRAME_PUBLICAR_URL` y `MIRAME_PUBLICAR_CLAVE`.
+
 ### Desde la terminal
 
 Todo lo que hace la app también se puede hacer con comandos. Donde dice `<análisis>` va el id que muestra `mirame lista` o la ruta de su carpeta.
@@ -280,6 +301,11 @@ mirame muestras <análisis>
 # Comparar con un etiquetado tuyo, segundo a segundo
 mirame validar <análisis> etiquetas.csv
 
+# Compartir con un enlace y una contraseña (requiere un servicio Mírame Publica)
+mirame publicar <análisis> --caduca 30 --sesion 8    # pregunta la contraseña; el enlace dura 30 días
+mirame actualizar <análisis>                         # sube lo que cambió; --contrasena la cambia
+mirame despublicar <análisis>
+
 mirame borrar <análisis>
 mirame --help                                         # todas las opciones
 ```
@@ -302,10 +328,11 @@ Todo vive en `~/Mirame` (en Windows, `C:\Users\<tu usuario>\Mirame`):
 │   ├── lecturas.json         si usaste IA: tramos de lectura bíblica y oración (editable)
 │   ├── estructura.json       si usaste IA: la estructura y el contenido del sermón (editable)
 │   ├── estructura.md         lo mismo, como texto para leer o compartir
+│   ├── publicacion.json      si lo publicaste: el enlace y qué se subió (nunca la contraseña)
 │   └── capturas/             los PNG
 ├── descargas/                caché de videos completos de YouTube
 ├── modelos/                  modelo de MediaPipe
-└── configuracion.json        claves de IA
+└── configuracion.json        claves de IA y servicio para publicar
 ```
 
 Si la IA marcó mal una lectura, puedes corregir `lecturas.json` a mano y aplicar el cambio con `mirame lecturas <análisis> --solo-recalcular`. Lo mismo con `estructura.json`: corrígelo y regenera el reporte con `mirame reporte <análisis>`.

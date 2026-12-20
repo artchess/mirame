@@ -18,6 +18,9 @@ PESOS = {
     "Transcribiendo el audio": 10,
     "Marcando lectura bíblica y oración": 5,
     "Analizando la estructura del sermón": 15,
+    "Preparando la publicación": 5,
+    "Subiendo el análisis": 90,
+    "Activando el enlace": 5,
 }
 
 

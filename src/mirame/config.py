@@ -14,6 +14,10 @@ clave, de Groq o de OpenAI; con `api` vacío se elige solo:
 Con `api` en "groq" u "openai" se usa solo esa API para los dos pasos, aunque haya otras
 claves o proveedores propios.
 
+Aparte de la IA, aquí también va lo necesario para publicar un análisis (opcional):
+la dirección de un servicio «Mírame Publica» y la clave de publicador. Sin las dos,
+Mírame no publica nada y se comporta como siempre.
+
 Se guardan en `<carpeta de datos>/configuracion.json` con permisos solo para el
 usuario (0600). Las variables de entorno tienen prioridad sobre el archivo.
 """
@@ -47,8 +51,10 @@ ENTORNO = {
     "openai_clave": "OPENAI_API_KEY",
     "openai_modelo": "MIRAME_OPENAI_MODELO",
     "api": "MIRAME_API",
+    "publicar_url": "MIRAME_PUBLICAR_URL",
+    "publicar_clave": "MIRAME_PUBLICAR_CLAVE",
 }
-SECRETOS = ("groq_clave", "whisper_clave", "llm_clave", "openai_clave")
+SECRETOS = ("groq_clave", "whisper_clave", "llm_clave", "openai_clave", "publicar_clave")
 
 
 @dataclass
@@ -63,6 +69,8 @@ class Configuracion:
     openai_clave: str = ""      # transcripción (whisper-1) y modelo de lenguaje con OpenAI
     openai_modelo: str = ""     # vacío = gpt-5.4 para lecturas y gpt-5.5 para la estructura
     api: str = ""               # "groq" u "openai": usar solo esa API; vacío = automático
+    publicar_url: str = ""      # dirección del servicio Mírame Publica; vacío = no se publica
+    publicar_clave: str = ""    # clave de publicador (mp_…) que entrega quien administra el servicio
 
     # ---- valores efectivos
     @property
@@ -118,6 +126,10 @@ class Configuracion:
     def puede_analizar_estructura(self) -> bool:
         return self.puede_transcribir and self.modelo_estructura() is not None
 
+    @property
+    def puede_publicar(self) -> bool:
+        return bool(self.publicar_url and self.publicar_clave)
+
     def publica(self) -> dict:
         """Para mostrar en la interfaz: las claves enmascaradas."""
         d = asdict(self)
@@ -131,6 +143,7 @@ class Configuracion:
         d["puede_transcribir"] = self.puede_transcribir
         d["puede_separar_lecturas"] = self.puede_separar_lecturas
         d["puede_analizar_estructura"] = self.puede_analizar_estructura
+        d["puede_publicar"] = self.puede_publicar
         return d
 
 
@@ -179,6 +192,8 @@ def guardar(cambios: dict) -> Configuracion:
             continue
         if f.name == "api":
             v = v.lower() if v.lower() in APIS else ""
+        if f.name == "publicar_url":
+            v = v.rstrip("/")
         datos[f.name] = v
     ruta = rutas.configuracion()
     tmp = ruta.with_suffix(".tmp")

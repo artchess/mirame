@@ -91,8 +91,9 @@ src/mirame/
 ├── capturar.py     capturas PNG con Playwright
 ├── muestras.py     fotogramas de muestra para revisar a ojo
 ├── biblioteca.py   listar y borrar análisis guardados
+├── publicar.py     publicar, actualizar y despublicar un análisis en un servicio Mírame Publica
 ├── herramientas.py  ffmpeg incluido, lectura del video sin ffprobe y acceso directo
-├── config.py       claves de IA (archivo y variables de entorno)
+├── config.py       claves de IA y servicio para publicar (archivo y variables de entorno)
 ├── rutas.py        carpeta de datos (~/Mirame)
 ├── red.py          probar IPv4 antes que IPv6, para redes con IPv6 sin salida
 ├── progreso.py     avance por etapas y cancelación de tareas largas
@@ -101,6 +102,8 @@ src/mirame/
     ├── reporte/    plantilla, CSS y JS del reporte
     └── vendor/     Chart.js
 ```
+
+El servicio que recibe las publicaciones, Mírame Publica, es un proyecto aparte y vive en su propio repositorio: [`mirame-publica`](https://github.com/artchess/mirame-publica), con su `pyproject.toml`, sus dependencias y sus pruebas.
 
 Decisiones que conviene respetar:
 

@@ -355,8 +355,10 @@ async function verBiblioteca() {
   }, 1000);
 }
 
-const TIPOS_TRABAJO = { lecturas: "Separar lectura bíblica y oración", estructura: "Analizar la estructura del sermón" };
+const TIPOS_TRABAJO = { lecturas: "Separar lectura bíblica y oración", estructura: "Analizar la estructura del sermón",
+  publicar: "Publicar para compartir", actualizar: "Actualizar la publicación" };
 const ETAPAS = { en_cola: "En cola", corriendo: "Analizando", listo: "Listo", error: "Error", cancelado: "Cancelado" };
+const SUBE = t => t.tipo === "publicar" || t.tipo === "actualizar";   // trabajos que suben, no analizan
 let ultimosTrabajos = "";
 
 async function pintarTrabajos() {
@@ -382,9 +384,9 @@ async function pintarTrabajos() {
             <div class="trabajo-detalle">${TIPOS_TRABAJO[t.tipo] || "Nuevo análisis"}</div>
           </div>
           <div>
-            <span class="etiqueta ${t.estado}">${ETAPAS[t.estado]}</span>
-            ${activo ? `<button class="texto rojo chico" data-cancelar="${t.id}">Cancelar</button>` : ""}
-            ${t.estado === "listo" && t.analisis ? `<a class="boton chico" href="/analisis/${encodeURIComponent(t.analisis)}/reporte.html${t.tipo === "estructura" ? "?vista=sermon" : ""}">Abrir reporte</a>` : ""}
+            <span class="etiqueta ${t.estado}">${SUBE(t) && t.estado === "corriendo" ? "Subiendo" : ETAPAS[t.estado]}</span>
+            ${activo ? `<button class="texto rojo chico" data-cancelar="${t.id}" ${SUBE(t) ? "data-sube" : ""}>Cancelar</button>` : ""}
+            ${t.estado === "listo" && t.analisis && !SUBE(t) ? `<a class="boton chico" href="/analisis/${encodeURIComponent(t.analisis)}/reporte.html${t.tipo === "estructura" ? "?vista=sermon" : ""}">Abrir reporte</a>` : ""}
           </div>
         </div>
         ${activo ? `<div class="barra-avance ${t.estado === "en_cola" ? "indef" : ""}"><span style="width:${general}%"></span></div>
@@ -392,7 +394,7 @@ async function pintarTrabajos() {
             · ${hms(t.transcurrido)} transcurridos${t.restante != null ? ` · faltan ~${hms(t.restante)}` : ""}</div>
           ${etapas ? `<ul class="etapas">${etapas}</ul>` : ""}
           ${t.mensaje ? `<div class="trabajo-detalle">${esc(t.mensaje)}</div>` : ""}` : ""}
-        ${t.estado === "listo" ? `<div class="trabajo-detalle">Terminado en ${hms(t.transcurrido)}.</div>` : ""}
+        ${t.estado === "listo" ? `<div class="trabajo-detalle">Terminado en ${hms(t.transcurrido)}.${SUBE(t) ? " El enlace está en la tarjeta del análisis." : ""}</div>` : ""}
         ${t.estado === "error" ? `<div class="error">${esc(t.error)}</div>` : ""}
       </div>`;
     }).join("");
@@ -403,7 +405,9 @@ async function pintarTrabajos() {
 document.addEventListener("click", async e => {
   const c = e.target.closest("[data-cancelar]");
   if (!c) return;
-  const ok = await confirmar({ titulo: "¿Cancelar el análisis?", texto: "Se pierde lo avanzado de este trabajo.", si: "Cancelar análisis", peligro: true });
+  const ok = await confirmar("sube" in c.dataset
+    ? { titulo: "¿Cancelar la subida?", texto: "Lo que ya se subió se conserva: al publicar de nuevo, sigue desde ahí.", si: "Cancelar subida", peligro: true }
+    : { titulo: "¿Cancelar el análisis?", texto: "Se pierde lo avanzado de este trabajo.", si: "Cancelar análisis", peligro: true });
   if (ok) { await api(`trabajos/${c.dataset.cancelar}/cancelar`, { method: "POST" }); ultimosTrabajos = ""; pintarTrabajos(); }
 });
 
@@ -417,7 +421,18 @@ async function pintarLista() {
   }
   const puedeSeparar = ESTADO?.ajustes?.puede_separar_lecturas;
   const puedeEstructura = ESTADO?.ajustes?.puede_analizar_estructura;
+  const puedePublicar = ESTADO?.ajustes?.puede_publicar;
+  const sinServicio = puedePublicar ? "" : "disabled title='Configura el servicio para publicar en Ajustes'";
   caja.innerHTML = lista.map(a => {
+    const pub = a.publicacion;
+    const publicado = pub && !pub.pendiente;
+    const filaPublicacion = !pub ? "" : pub.pendiente
+      ? `<div class="publicacion"><span class="etiqueta en_cola">Publicación a medias</span>
+          <span>La subida no terminó. Al reanudarla, sigue desde donde quedó.</span></div>`
+      : `<div class="publicacion"><span class="etiqueta listo">Publicado</span>
+          <a href="${esc(pub.enlace)}" target="_blank" rel="noopener">${esc(pub.enlace)}</a>
+          <button class="secundario chico" data-copiar="${esc(pub.enlace)}">Copiar enlace</button>
+          <span>Funciona hasta el ${diaLargo(pub.caduca)} · cada acceso dura ${duracion(pub.sesion_horas)}${pub.con_cambios ? " · <b>hay cambios sin subir</b>" : ""}</span></div>`;
     const listo = a.pct_congregacion != null;
     const reparto = listo ? `<div class="reparto">
         <span style="width:${a.pct_congregacion}%;background:var(--verde)"></span>
@@ -436,18 +451,24 @@ async function pintarLista() {
           ${a.pct_biblia != null ? `<div class="cifra azul"><b class="num">${num(a.pct_biblia)} %</b><span>Biblia</span></div>` : ""}
           ${a.mirada_media != null ? `<div class="cifra"><b class="num">${num(a.mirada_media)} s</b><span>por mirada</span></div>` : ""}
         </div>${reparto}` : ""}
+        ${filaPublicacion}
       </div>
       <div class="analisis-acciones">
         ${a.tiene_reporte ? `<a class="boton" href="/analisis/${encodeURIComponent(a.id)}/reporte.html">Abrir reporte</a>` : ""}
         ${listo && !a.con_lecturas ? `<button class="secundario chico" data-separar="${esc(a.id)}" ${puedeSeparar ? "" : "disabled title='Agrega una clave de IA en Ajustes'"}>Separar lectura bíblica</button>` : ""}
         ${listo && a.con_estructura ? `<a class="boton secundario chico" href="/analisis/${encodeURIComponent(a.id)}/reporte.html?vista=sermon">Ver estructura</a>` : ""}
         ${listo && !a.con_estructura ? `<button class="secundario chico" data-estructura="${esc(a.id)}" ${puedeEstructura ? "" : "disabled title='Agrega una clave de IA en Ajustes'"}>Analizar estructura</button>` : ""}
+        ${listo && a.tiene_reporte && !pub ? `<button class="secundario chico" data-publicar="${esc(a.id)}" data-titulo="${esc(a.titulo)}" ${sinServicio}>Publicar</button>` : ""}
+        ${pub && pub.pendiente ? `<button class="secundario chico" data-publicar="${esc(a.id)}" data-titulo="${esc(a.titulo)}" ${sinServicio}>Reanudar publicación</button>` : ""}
+        ${publicado ? `<button class="secundario chico" data-actualizar="${esc(a.id)}" data-titulo="${esc(a.titulo)}" data-caduca="${esc(pub.caduca)}" data-sesion="${esc(pub.sesion_horas)}" ${sinServicio}>Actualizar publicación</button>` : ""}
+        ${pub ? `<button class="texto rojo chico" data-despublicar="${esc(a.id)}" data-titulo="${esc(a.titulo)}" ${sinServicio}>Despublicar</button>` : ""}
         <button class="texto rojo chico" data-borrar="${esc(a.id)}" data-titulo="${esc(a.titulo)}" data-mb="${a.megabytes}">Borrar</button>
       </div>
     </div>`;
   }).join("");
 
   caja.onclick = async e => {
+    if (await accionPublicacion(e)) return;
     const b = e.target.closest("[data-borrar]");
     if (b) {
       const ok = await confirmar({
@@ -475,6 +496,131 @@ async function pintarLista() {
   };
 }
 
+// ---- Publicar: compartir un análisis con un enlace y una contraseña
+const duracion = h => h >= 48 && h % 24 === 0 ? `${h / 24} días` : h === 1 ? "1 hora" : `${h} horas`;
+const diaLargo = iso => new Date(iso).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+
+// Formulario dentro del modal. Sigue abierto hasta que el servicio acepta: si algo no vale, lo dice ahí mismo.
+// `actual` trae la caducidad y la sesión de una publicación que ya existe. Devuelve true si se envió.
+function dialogoPublicacion({ titulo, nombre, si, explica, actual, enviar }) {
+  const cerrado = confirmar({
+    titulo, si,
+    texto: `<b>${esc(nombre)}</b><br>${explica}
+      ${actual ? `<p class="nota">Hoy funciona hasta el ${diaLargo(actual.caduca)} y cada acceso dura ${duracion(actual.sesion)}.</p>` : ""}
+      <label class="campo"><span>${actual ? "Contraseña nueva (opcional)" : "Contraseña para quien lo va a ver"}</span>
+        <div class="con-boton">
+          <input id="pub-contrasena" type="password" autocomplete="new-password" spellcheck="false">
+          <button type="button" class="secundario chico" id="pub-ver">Ver</button>
+        </div></label>
+      <div class="dos-campos">
+        <label class="campo"><span>El enlace funciona (días)</span>
+          <input id="pub-caduca" type="number" min="1" inputmode="numeric" placeholder="${actual ? "sin cambio" : ""}"></label>
+        <label class="campo"><span>Cada acceso dura (horas)</span>
+          <input id="pub-sesion" type="number" min="1" inputmode="numeric" placeholder="${actual ? "sin cambio" : ""}"></label>
+      </div>
+      <p class="nota" id="pub-limites"></p>
+      <div class="error" id="pub-error" role="alert" hidden></div>
+      <p class="nota">${actual
+        ? "Cambiar cuánto dura cada acceso vale para quien entre de ahora en adelante; quien ya entró conserva el suyo. Cambiar la contraseña cierra los accesos abiertos."
+        : "La contraseña no va en el enlace ni se guarda aquí: entrégala por otro medio."}</p>`,
+  });
+  const campo = $("#pub-contrasena"), bSi = $("#modal-si"), aceptar = bSi.onclick, error = $("#pub-error");
+  campo.focus();
+  $("#pub-ver").onclick = e => {
+    campo.type = campo.type === "password" ? "text" : "password";
+    e.target.textContent = campo.type === "password" ? "Ver" : "Ocultar";
+  };
+  $("#modal-texto").onkeydown = e => { if (e.key === "Enter" && e.target.tagName === "INPUT") bSi.click(); };
+
+  // Lo que acepta el servicio: se muestra en cuanto llega y sirve para avisar sin esperar a enviar.
+  let lim = null;
+  api("publicar/limites").then(l => {
+    if (!l.sesion_horas_maximo || !$("#pub-limites")) return;
+    lim = l;
+    const enDias = duracion(l.sesion_horas_maximo).endsWith("días") ? ` (${duracion(l.sesion_horas_maximo)})` : "";
+    $("#pub-caduca").max = l.caducidad_dias_maximo;
+    $("#pub-sesion").max = l.sesion_horas_maximo;
+    if (!actual) {
+      $("#pub-caduca").placeholder = `${l.caducidad_dias} si no eliges`;
+      $("#pub-sesion").placeholder = `${l.sesion_horas} si no eliges`;
+    }
+    $("#pub-limites").textContent = `Máximo: ${l.caducidad_dias_maximo} días para el enlace y ${l.sesion_horas_maximo} horas${enDias} para cada acceso.`;
+  }).catch(() => {});
+
+  const entero = (texto, queEs) => {
+    if (texto === "") return null;
+    if (!/^\d+$/.test(texto)) throw new Error(`${queEs} se escriben con un número entero.`);
+    return Number(texto);
+  };
+  function leer() {
+    const datos = { contrasena: campo.value, caduca_dias: entero($("#pub-caduca").value.trim(), "Los días del enlace"),
+      sesion_horas: entero($("#pub-sesion").value.trim(), "Las horas de cada acceso") };
+    if (!datos.contrasena && !actual) throw new Error("Escribe la contraseña que tendrá que poner quien abra el enlace.");
+    if (!lim) return datos;   // sin los límites a la mano, lo comprueba el servidor
+    if (datos.contrasena && datos.contrasena.length < lim.contrasena_minima)
+      throw new Error(`La contraseña debe tener al menos ${lim.contrasena_minima} caracteres.`);
+    if (datos.caduca_dias != null && (datos.caduca_dias < 1 || datos.caduca_dias > lim.caducidad_dias_maximo))
+      throw new Error(`El enlace puede funcionar entre 1 y ${lim.caducidad_dias_maximo} días. Pediste ${datos.caduca_dias}.`);
+    if (datos.sesion_horas != null && (datos.sesion_horas < 1 || datos.sesion_horas > lim.sesion_horas_maximo)) {
+      const enDias = duracion(lim.sesion_horas_maximo).endsWith("días") ? ` (${duracion(lim.sesion_horas_maximo)})` : "";
+      throw new Error(`Cada acceso puede durar entre 1 y ${lim.sesion_horas_maximo} horas${enDias}. Pediste ${datos.sesion_horas}.`);
+    }
+    return datos;
+  }
+  bSi.onclick = async () => {
+    error.hidden = true;
+    const rotulo = bSi.textContent;
+    try {
+      const datos = leer();
+      bSi.disabled = true; bSi.textContent = "Comprobando…";
+      await enviar(datos);
+      campo.value = "";
+      aceptar();
+    } catch (err) { error.textContent = err.message; error.hidden = false; }
+    finally { bSi.disabled = false; bSi.textContent = rotulo; }
+  };
+  return cerrado;
+}
+
+// Atiende los botones de publicación de una tarjeta. Devuelve true si el clic era de alguno.
+async function accionPublicacion(e) {
+  const copiar = e.target.closest("[data-copiar]");
+  if (copiar) {
+    try { await navigator.clipboard.writeText(copiar.dataset.copiar); toast("Enlace copiado. La contraseña va por otro medio."); }
+    catch { toast(copiar.dataset.copiar, 8000); }
+    return true;
+  }
+  const publicar = e.target.closest("[data-publicar]");
+  const actualizar = e.target.closest("[data-actualizar]");
+  const boton = publicar || actualizar;
+  if (boton) {
+    const id = publicar ? publicar.dataset.publicar : actualizar.dataset.actualizar;
+    const enviar = datos => api(`analisis/${encodeURIComponent(id)}/${publicar ? "publicar" : "actualizar"}`, { method: "POST", body: datos });
+    const enviado = await dialogoPublicacion(publicar
+      ? { titulo: "Publicar para compartir", nombre: boton.dataset.titulo, si: "Publicar", enviar,
+          explica: "Se suben el reporte y el video. Lo verá quien tenga el enlace y la contraseña." }
+      : { titulo: "Actualizar la publicación", nombre: boton.dataset.titulo, si: "Actualizar", enviar,
+          actual: { caduca: boton.dataset.caduca, sesion: Number(boton.dataset.sesion) },
+          explica: "Se sube solo lo que cambió. El enlace no cambia." });
+    if (enviado) { ultimosTrabajos = ""; pintarTrabajos(); toast(publicar ? "Publicando…" : "Actualizando la publicación…"); }
+    return true;
+  }
+  const quitar = e.target.closest("[data-despublicar]");
+  if (quitar) {
+    const ok = await confirmar({
+      titulo: "¿Retirar la publicación?",
+      texto: `<b>${esc(quitar.dataset.titulo)}</b><br>El enlace deja de funcionar para todos y se borra lo subido. El análisis sigue en tu computadora.`,
+      si: "Despublicar", peligro: true,
+    });
+    if (!ok) return true;
+    try { await api(`analisis/${encodeURIComponent(quitar.dataset.despublicar)}/despublicar`, { method: "POST" }); toast("Publicación retirada."); }
+    catch (err) { toast(err.message, 6000); }
+    pintarLista();
+    return true;
+  }
+  return false;
+}
+
 async function pintarAlmacen() {
   const caja = $("#almacen");
   if (!caja || !ESTADO) return;
@@ -497,8 +643,12 @@ async function verAjustes() {
   plantilla("t-ajustes");
   const f = $("#f-ajustes");
   const aj = await api("ajustes");
-  for (const k of ["groq_clave", "openai_clave", "whisper_url", "whisper_clave", "whisper_modelo", "llm_url", "llm_clave", "llm_modelo"])
+  for (const k of ["groq_clave", "openai_clave", "whisper_url", "whisper_clave", "whisper_modelo", "llm_url", "llm_clave", "llm_modelo",
+    "publicar_url", "publicar_clave"])
     f[k].value = aj[k] || "";
+  $("#estado-publicar").innerHTML = aj.puede_publicar
+    ? `<span class="etiqueta listo">Listo</span> Puedes publicar desde la Biblioteca.`
+    : `<span class="etiqueta incompleto">Sin configurar</span> Mírame no publica nada.`;
   f.prov_whisper.value = aj.whisper_url ? "otro" : "groq";
   f.proveedor.value = aj.llm_url ? "otro" : "groq";
   f.api.value = aj.api || "";
@@ -541,7 +691,8 @@ async function verAjustes() {
         const r = await api("ajustes/probar", { method: "POST", body: {
           tipo, groq_clave: f.groq_clave.value, openai_clave: f.openai_clave.value,
           whisper_url: f.whisper_url.value, whisper_clave: f.whisper_clave.value,
-          llm_url: f.llm_url.value, llm_clave: f.llm_clave.value } });
+          llm_url: f.llm_url.value, llm_clave: f.llm_clave.value,
+          publicar_url: f.publicar_url.value, publicar_clave: f.publicar_clave.value } });
         caja.className = `resultado-prueba ${r.ok ? "ok" : "mal"}`;
         caja.textContent = (r.ok ? "✓ " : "✗ ") + r.mensaje;
         if (r.ok && tipo === "llm") $("#modelos").innerHTML = r.modelos.map(m => `<option value="${esc(m)}">`).join("");
@@ -560,6 +711,8 @@ async function verAjustes() {
     const elegida = f.api.value;
     if (elegida && !f[`${elegida}_clave`].value)
       return mostrarError("error-ajustes", `Para usar solo ${elegida === "groq" ? "Groq" : "OpenAI"} escribe su clave.`);
+    if (!!f.publicar_url.value !== !!f.publicar_clave.value)
+      return mostrarError("error-ajustes", "Para publicar completa la dirección del servicio y la clave de publicador, o deja las dos vacías.");
     try {
       await api("ajustes", { method: "POST", body: {
         api: elegida,
@@ -569,6 +722,7 @@ async function verAjustes() {
         whisper_modelo: wOtro ? f.whisper_modelo.value : "",
         llm_url: lOtro ? f.llm_url.value : "", llm_clave: lOtro ? f.llm_clave.value : "",
         llm_modelo: lOtro ? f.llm_modelo.value : "",
+        publicar_url: f.publicar_url.value, publicar_clave: f.publicar_clave.value,
       } });
       toast("Ajustes guardados.");
       ESTADO = await api("estado");

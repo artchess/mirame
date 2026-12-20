@@ -42,6 +42,8 @@ def _fecha_carpeta(carpeta: Path) -> str:
 
 def ficha(carpeta: Path) -> dict:
     """Lo que la biblioteca muestra de un análisis."""
+    from . import publicar  # aquí, porque `publicar` también usa este módulo
+
     resumen = _leer(carpeta / "resumen.json")
     estado = _leer(carpeta / "estado.json")
     v = resumen.get("video", {})
@@ -70,6 +72,7 @@ def ficha(carpeta: Path) -> dict:
         "con_estructura": (carpeta / "estructura.json").exists(),
         "tiene_reporte": (carpeta / "reporte.html").exists(),
         "megabytes": round(tam / 1e6, 1),
+        "publicacion": publicar.resumen(carpeta),   # None si no está publicado
     }
 
 

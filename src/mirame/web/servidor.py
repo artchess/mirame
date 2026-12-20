@@ -12,13 +12,17 @@ GET    /api/analisis                     biblioteca
 DELETE /api/analisis/<id>                borrar un análisis
 POST   /api/analisis/<id>/lecturas       separar lectura bíblica y oración
 POST   /api/analisis/<id>/estructura     analizar la estructura y el contenido del sermón
+POST   /api/analisis/<id>/publicar       publicar {contrasena, caduca_dias, sesion_horas}
+POST   /api/analisis/<id>/actualizar     subir lo que cambió {contrasena, caduca_dias, sesion_horas} (todo opcional)
+POST   /api/analisis/<id>/despublicar    retirar la publicación
+GET    /api/publicar/limites             lo que acepta el servicio: contraseña mínima y tiempos máximos
 POST   /api/analizar                     nuevo análisis {origen, inicio, fin, titulo, ...}
 POST   /api/subir?nombre=<archivo>       subir un video local (cuerpo = bytes del archivo)
 POST   /api/info                         título, duración y miniatura de un enlace {origen}
 POST   /api/estimar                      tiempo estimado y advertencias {duracion, inicio, fin, ...}
 GET    /api/trabajos                     trabajos en curso y recientes
 POST   /api/trabajos/<n>/cancelar
-GET    /api/ajustes   POST /api/ajustes  claves de IA
+GET    /api/ajustes   POST /api/ajustes  claves de IA y servicio para publicar
 POST   /api/ajustes/probar               comprobar una clave
 POST   /api/descargas/vaciar             borrar la caché de videos descargados
 GET    /analisis/<id>/<archivo>          reporte, video (con Range) y capturas
@@ -32,6 +36,7 @@ import json
 import mimetypes
 import re
 import threading
+import time
 import urllib.request
 import webbrowser
 from http import HTTPStatus
@@ -40,11 +45,12 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .. import __version__, biblioteca, capturar, config, lecturas, proceso, rutas, video
+from .. import __version__, biblioteca, capturar, config, lecturas, proceso, publicar, rutas, video
 from ..video import es_url, leer_tiempo
 from .trabajos import Cola
 
 ESTATICOS = resources.files("mirame") / "web" / "static"
+MINUTOS_LIMITES = 5      # cuánto se recuerdan los límites del servicio de publicaciones
 TAM_BLOQUE = 1 << 20
 
 
@@ -63,12 +69,23 @@ def _tiempo(texto) -> float | None:
         raise ErrorPeticion(400, f"Tiempo no válido: «{texto}». Usa mm:ss o hh:mm:ss.") from None
 
 
+def _entero(datos: dict, campo: str, nombre: str) -> int | None:
+    valor = datos.get(campo)
+    if valor in (None, ""):
+        return None
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        raise ErrorPeticion(400, f"{nombre} debe ser un número entero.") from None
+
+
 class App:
     """Estado compartido entre peticiones."""
 
     def __init__(self):
         self.cola = Cola()
         self.candado_capturas = threading.Lock()
+        self._limites: tuple[tuple, float, dict | None] | None = None   # (servicio y clave, cuándo, límites)
 
     # ---- trabajos
     def nuevo_analisis(self, datos: dict) -> dict:
@@ -133,10 +150,84 @@ class App:
         return self.cola.agregar("estructura", titulo, correr, analisis=id_).publico()
 
     def borrar(self, id_: str) -> None:
-        biblioteca.carpeta_de(id_)
+        carpeta = biblioteca.carpeta_de(id_)
         if self.cola.ocupado(id_):
             raise ErrorPeticion(409, "No se puede borrar mientras tiene un trabajo en curso.")
+        if publicar.estado(carpeta):
+            raise ErrorPeticion(409, "Ese análisis está publicado. Primero despublícalo: si lo borras así, "
+                                     "el enlace seguiría funcionando y ya no podrías retirarlo desde aquí.")
         biblioteca.borrar(id_)
+
+    # ---- publicar
+    def _para_publicar(self, id_: str) -> Path:
+        carpeta = biblioteca.carpeta_de(id_)
+        if self.cola.ocupado(id_):
+            raise ErrorPeticion(409, "Ese análisis ya tiene un trabajo en curso.")
+        if not config.cargar().puede_publicar:
+            raise ErrorPeticion(400, "Primero escribe la dirección del servicio y tu clave de publicador en Ajustes.")
+        return carpeta
+
+    def limites_publicar(self) -> dict:
+        """Lo que acepta el servicio, para mostrarlo y avisar antes de subir. Se recuerda unos minutos."""
+        cfg = config.cargar()
+        if not cfg.puede_publicar:
+            raise ErrorPeticion(400, "Primero escribe la dirección del servicio y tu clave de publicador en Ajustes.")
+        llave = (cfg.publicar_url, cfg.publicar_clave)
+        if self._limites and self._limites[0] == llave and time.time() - self._limites[1] < MINUTOS_LIMITES * 60:
+            return self._limites[2] or {}
+        try:
+            lim = publicar.limites()
+        except publicar.ErrorPublicar as e:
+            raise ErrorPeticion(400, str(e)) from None
+        self._limites = (llave, time.time(), lim)
+        return lim or {}
+
+    def _comprobar_publicacion(self, contrasena: str | None, caduca: int | None, sesion: int | None) -> None:
+        """Avisa de inmediato, en el mismo diálogo, si algo se pasa de lo que el servicio acepta."""
+        try:
+            publicar.comprobar(self.limites_publicar(), contrasena, caduca, sesion)
+        except publicar.ErrorPublicar as e:
+            raise ErrorPeticion(400, str(e)) from None
+
+    def publicar(self, id_: str, datos: dict) -> dict:
+        """Sube el análisis en segundo plano. La contraseña solo vive en memoria mientras dura la subida."""
+        carpeta = self._para_publicar(id_)
+        contrasena = str(datos.get("contrasena") or "")
+        if not contrasena:
+            raise ErrorPeticion(400, "Escribe la contraseña que tendrá que poner quien abra el enlace.")
+        caduca, sesion = _entero(datos, "caduca_dias", "La caducidad"), _entero(datos, "sesion_horas", "La sesión")
+        self._comprobar_publicacion(contrasena, caduca, sesion)
+        titulo = biblioteca.ficha(carpeta)["titulo"]
+
+        def correr(progreso):
+            publicar.publicar(carpeta, contrasena, caduca_dias=caduca, sesion_horas=sesion, progreso=progreso)
+            return id_
+
+        return self.cola.agregar("publicar", titulo, correr, analisis=id_).publico()
+
+    def actualizar(self, id_: str, datos: dict) -> dict:
+        carpeta = self._para_publicar(id_)
+        if not publicar.estado(carpeta):
+            raise ErrorPeticion(400, "Ese análisis no está publicado.")
+        contrasena = str(datos.get("contrasena") or "") or None
+        caduca, sesion = _entero(datos, "caduca_dias", "La caducidad"), _entero(datos, "sesion_horas", "La sesión")
+        self._comprobar_publicacion(contrasena, caduca, sesion)
+        titulo = biblioteca.ficha(carpeta)["titulo"]
+
+        def correr(progreso):
+            publicar.actualizar(carpeta, contrasena=contrasena, caduca_dias=caduca, sesion_horas=sesion,
+                                progreso=progreso)
+            return id_
+
+        return self.cola.agregar("actualizar", titulo, correr, analisis=id_).publico()
+
+    def despublicar(self, id_: str) -> dict:
+        carpeta = self._para_publicar(id_)
+        try:
+            publicar.despublicar(carpeta)
+        except publicar.ErrorPublicar as e:
+            raise ErrorPeticion(400, str(e)) from None
+        return {"ok": True}
 
     # ---- estado
     def estado(self) -> dict:
@@ -153,6 +244,16 @@ def probar_clave(datos: dict) -> dict:
     """Comprueba una clave contra la API. Usa la guardada si la recibida viene enmascarada."""
     guardada = config.cargar()
     tipo = datos.get("tipo")
+    if tipo == "publicar":
+        url = (datos.get("publicar_url") or "").strip()
+        clave = datos.get("publicar_clave") or ""
+        clave = guardada.publicar_clave if (not clave or "…" in clave) else clave
+        if not url or not clave:
+            raise ErrorPeticion(400, "Escribe la dirección del servicio y tu clave de publicador.")
+        try:
+            return {"ok": True, "mensaje": publicar.probar(url, clave)}
+        except publicar.ErrorPublicar as e:
+            return {"ok": False, "mensaje": str(e)}
     if tipo == "whisper":
         url = (datos.get("whisper_url") or "").strip()
         clave = datos.get("whisper_clave") or ""
@@ -332,6 +433,14 @@ def crear_manejador(app: App, puerto: int):
                 return self._json(app.separar(p[1]))
             if len(p) == 3 and p[0] == "analisis" and p[2] == "estructura" and metodo == "POST":
                 return self._json(app.estructura(p[1]))
+            if len(p) == 3 and p[0] == "analisis" and p[2] == "publicar" and metodo == "POST":
+                return self._json(app.publicar(p[1], self._cuerpo_json()))
+            if len(p) == 3 and p[0] == "analisis" and p[2] == "actualizar" and metodo == "POST":
+                return self._json(app.actualizar(p[1], self._cuerpo_json()))
+            if len(p) == 3 and p[0] == "analisis" and p[2] == "despublicar" and metodo == "POST":
+                return self._json(app.despublicar(p[1]))
+            if p == ["publicar", "limites"] and metodo == "GET":
+                return self._json(app.limites_publicar())
             if p == ["analizar"] and metodo == "POST":
                 return self._json(app.nuevo_analisis(self._cuerpo_json()))
             if p == ["info"] and metodo == "POST":
