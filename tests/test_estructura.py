@@ -148,6 +148,63 @@ def test_texto_en_markdown():
     assert "- **0:20** · Esdras 5:1-2 (leído): lo lee" in t
 
 
+# 60 frases de 10 s con palabras de verdad: la muletilla tiene que estar en la frase que el modelo señala.
+HABLADAS = [{"inicio": 10.0 * i, "fin": 10.0 * i + 9, "texto": t} for i, t in enumerate(
+    ["Este pasaje, o sea, es claro.", "Entonces Dios es fiel, ¿verdad?", "O sea, o sea que sí.",
+     "Bueno, sigamos adelante.", "Aquí no hay nada."] * 12)]
+
+
+def test_muletillas_contadas_sobre_la_transcripcion():
+    marcadas = [{"muletillas":
+                 [{"desde": i, "muletilla": "o sea", "veces": 1} for i in range(0, 60, 5)]              # una por frase
+                 + [{"desde": f"[{i + 2}]", "muletilla": "¿O sea?", "veces": 9} for i in range(0, 60, 5)]  # dice 9; hay 2
+                 + [{"desde": 3, "muletilla": "bueno"}, {"desde": 8, "muletilla": "bueno"},              # solo dos veces
+                    {"desde": 4, "muletilla": "digamos"},               # no está en la transcripción: se descarta
+                    {"desde": 4, "muletilla": "o sea"},                 # corrida una frase: está en la 5, ya contada
+                    {"desde": 999, "muletilla": "o sea"}, {"desde": 1, "muletilla": ""},
+                    {"desde": 1, "muletilla": "entonces dios es fiel verdad que si"}]},   # eso no es una muletilla
+                {"muletillas": [{"desde": 0, "muletilla": "o sea"}]}, None]       # otra ventana repite la frase 0
+    m = estructura.normalizar({}, {}, [], HABLADAS, marcadas)["muletillas"]
+    assert m["hay"] is True and m["total"] == 36 and m["cada"] == 16.6           # 599 s entre 36
+    (o_sea,) = m["lista"]
+    assert (o_sea["muletilla"], o_sea["veces"], len(o_sea["momentos"])) == ("o sea", 36, 24)
+    assert [(x["minuto"], x["veces"]) for x in o_sea["momentos"][:3]] == [("0:00", 1), ("0:20", 2), ("0:50", 1)]
+    assert [x["minuto"] for x in o_sea["ejemplos"]] == ["0:00", "3:20", "6:40"]   # repartidos, con su frase
+    assert o_sea["ejemplos"][0]["cita"] == "Este pasaje, o sea, es claro."
+    assert m["ocasionales"] == [{"muletilla": "bueno", "veces": 2}]
+    # La que se dice preguntando se muestra con sus signos, la escriba como la escriba el modelo.
+    coletilla = [{"muletillas": [{"desde": i, "muletilla": "verdad"} for i in range(1, 60, 5)]}]
+    assert [x["muletilla"] for x in estructura.normalizar({}, {}, [], HABLADAS, coletilla)["muletillas"]["lista"]] == ["¿verdad?"]
+
+    t = estructura.texto(estructura.normalizar(ESTRUCTURA, EVANGELIO, PASAJES, HABLADAS, marcadas))
+    assert "## Muletillas" in t and "Se contaron 36: una cada 17 segundos en promedio." in t
+    assert "- **«o sea»** · 36 veces, una cada 17 segundos · 0:00, 0:20, 0:50" in t
+    assert "Ocasionales, sin llegar a muletilla: «bueno» (2)." in t
+
+
+def test_sin_muletillas_se_dice():
+    pocas = [{"muletillas": [{"desde": 3, "muletilla": "bueno"}, {"desde": 8, "muletilla": "bueno"}]}]
+    m = estructura.normalizar({}, {}, [], HABLADAS, pocas)["muletillas"]
+    assert m == {"hay": False, "total": 0, "cada": None, "lista": [],
+                 "ocasionales": [{"muletilla": "bueno", "veces": 2}]}
+    assert "No se detectaron muletillas." in estructura.texto(estructura.normalizar(ESTRUCTURA, EVANGELIO, PASAJES, HABLADAS, pocas))
+    vacio = estructura.normalizar(ESTRUCTURA, EVANGELIO, PASAJES, HABLADAS, [{"muletillas": []}, {}])
+    assert vacio["muletillas"]["hay"] is False and "No se detectaron muletillas." in estructura.texto(vacio)
+    # Tres veces en diez minutos sí es muletilla; las mismas tres en una hora, no.
+    tres = [{"muletillas": [{"desde": i, "muletilla": "bueno"} for i in (3, 8, 13)]}]
+    assert estructura.normalizar({}, {}, [], HABLADAS, tres)["muletillas"]["hay"] is True
+    larga = HABLADAS + [{"inicio": 3600.0, "fin": 3609.0, "texto": "Amén."}]
+    assert estructura.normalizar({}, {}, [], larga, tres)["muletillas"]["hay"] is False
+    # Un análisis anterior, sin esa pregunta: ni la sección ni el texto.
+    assert "muletillas" not in normalizado() and "Muletillas" not in estructura.texto(normalizado())
+
+
+def test_cada_cuanto_se_dice_como_se_dice():
+    assert estructura.cada_cuanto(36.2) == "una cada 36 segundos"
+    assert estructura.cada_cuanto(113) == "una cada 1,9 minutos"
+    assert estructura.cada_cuanto(700) == "una cada 12 minutos"
+
+
 def test_tramos_cubren_todo_con_solape():
     frases = [{"inicio": 10.0 * i, "fin": 10.0 * i + 9, "texto": "x"} for i in range(120)]   # 20 minutos
     tramos = estructura._tramos(frases)
@@ -169,11 +226,13 @@ def test_analizar_guarda_json_y_texto_y_el_reporte_lo_incluye(tmp_path, monkeypa
         consultas.append((modelo, texto))
         if instrucciones is estructura.INSTRUCCIONES_ESTRUCTURA:
             return ESTRUCTURA
+        if instrucciones is estructura.INSTRUCCIONES_MULETILLAS:
+            return {"muletillas": [{"desde": i, "muletilla": "frase"} for i in (1, 2, 3)]}
         return EVANGELIO if instrucciones is estructura.INSTRUCCIONES_EVANGELIO else PASAJES[0]
 
     monkeypatch.setattr(estructura, "consultar_json", falso)
     datos = estructura.analizar(tmp_path)
-    assert len(consultas) == 2 + 2                    # estructura, evangelio y dos ventanas de pasajes (10 min)
+    assert len(consultas) == 2 + 2 + 2                # estructura, evangelio y, por cada ventana (dos en 10 min), pasajes y muletillas
     assert {m for m, _ in consultas} == {config.LLM_OPENAI_ESTRUCTURA}
     assert any(t.startswith("Título del video: Sermón de prueba") and "[59] (9:50) frase 59" in t for _, t in consultas)
     assert estructura.leer(tmp_path) == datos and datos["modelo"] == config.LLM_OPENAI_ESTRUCTURA
@@ -181,6 +240,7 @@ def test_analizar_guarda_json_y_texto_y_el_reporte_lo_incluye(tmp_path, monkeypa
 
     html = reporte.generar(tmp_path).read_text()
     assert '"estructura":{"modelo"' in html and "Dios permanece fiel" in html
+    assert datos["muletillas"]["lista"][0]["veces"] == 3 and '"muletillas":{"hay":true' in html
     (tmp_path / "estructura.json").write_text("{roto")     # editado a mano y mal: el reporte sale sin la pestaña
     assert '"estructura":null' in reporte.generar(tmp_path).read_text()
 

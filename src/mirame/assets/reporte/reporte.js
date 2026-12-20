@@ -243,7 +243,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const NOMBRE_PARTE = { introduccion: "Introducción", lectura: "Lectura del pasaje", punto: "Punto", conclusion: "Conclusión", oracion: "Oración", otro: "" };
 const CORTO_PARTE = { introduccion: "Intro", lectura: "Lectura", conclusion: "Conclusión", oracion: "Oración", otro: "" };
 const NOMBRE_PASAJE = { leido: "leído", citado: "citado", mencionado: "mencionado", aludido: "aludido" };
-const NAV_SERMON = { estructura: "Estructura", argumento: "Argumento", evangelio: "Evangelio", aplicaciones: "Aplicaciones", pasajes: "Pasajes" };
+const NAV_SERMON = { estructura: "Estructura", argumento: "Argumento", evangelio: "Evangelio", aplicaciones: "Aplicaciones", pasajes: "Pasajes", muletillas: "Muletillas" };
 const PARTES = E ? (E.partes || []) : [];
 const ir = (x, texto) => x == null || x.inicio == null ? "" :
   `<button class="ir num" data-t="${x.inicio}" title="Ir a este momento">${esc(texto ?? x.minuto ?? hms(x.inicio))}</button>`;
@@ -264,10 +264,32 @@ function juicio(si, textoSi, textoNo, detalle, momento, extra = "") {
     <div><b>${si ? textoSi : textoNo}</b>${momento ? ` ${ir(momento)}` : ""}${detalle ? `<p>${esc(detalle)}</p>` : ""}${extra}</div></div>`;
 }
 
+// «una cada 40 segundos», «una cada 2,5 minutos»: cada cuánto aparece una muletilla.
+function cadaCuanto(s) {
+  if (s < 90) return `una cada ${Math.max(1, Math.round(s))} segundos`;
+  return `una cada ${s < 600 ? num(s / 60, 1) : num(s / 60, 0)} minutos`;
+}
+
+function htmlMuletillas(mul) {
+  const lista = (mul.lista || []).map(m => `<li>
+      <div class="cab"><b>«${esc(m.muletilla)}»</b><span class="chip">${m.veces} veces</span><span class="meta">${cadaCuanto(m.cada)}</span></div>
+      <p class="momentos">${(m.momentos || []).map(x => ir(x)).join("")}</p>
+      ${(m.ejemplos || []).length ? `<ul class="senales">${m.ejemplos.map(x => `<li>${ir(x)}<span>«${esc(x.cita)}»</span></li>`).join("")}</ul>` : ""}
+    </li>`).join("");
+  const ocasionales = (mul.ocasionales || []).map(x => `«${esc(x.muletilla)}» (${x.veces})`).join(", ");
+  return `
+    ${juicio(!mul.hay, "No se detectaron muletillas", "Usa muletillas",
+        mul.hay ? `Se contaron ${mul.total}: ${cadaCuanto(mul.cada)} en promedio.` : "")}
+    ${lista ? `<ol class="muletillas">${lista}</ol>` : ""}
+    ${ocasionales ? `<p class="meta">Ocasionales, sin llegar a muletilla: ${ocasionales}.</p>` : ""}
+    <p class="meta">La transcripción automática suele omitir sonidos como «eh» o «mmm»: esas pausas no entran en la cuenta.</p>`;
+}
+
 function htmlSermon() {
   const f = E.estructura || {}, arg = E.argumento || {}, cli = E.climax || {}, eva = E.evangelio || {};
   const intro = E.introduccion;   // los análisis anteriores a esta pregunta no la traen
   const apl = E.aplicaciones || [], pas = E.pasajes || [];
+  const mul = E.muletillas;       // los análisis anteriores no las traen
   const partes = PARTES.map((p, i) => {
     const m = miradaEn(p.inicio, p.fin ?? p.inicio);
     const rol = rolDe(p), titulo = p.titulo && p.titulo !== rol ? p.titulo : "";
@@ -324,6 +346,7 @@ function htmlSermon() {
         `<li>${ir(p)}<div><b>${esc(p.referencia)}</b> <span class="chip ${esc(p.tipo)}">${esc(NOMBRE_PASAJE[p.tipo] || p.tipo)}</span>
           ${p.nota ? `<p class="meta">${esc(p.nota)}</p>` : ""}</div></li>`).join("")}</ol>`
       : `<p class="vacio">No se encontraron pasajes citados.</p>`],
+    ...(mul ? [["muletillas", `Muletillas${mul.hay ? ` <small>${mul.total}</small>` : ""}`, htmlMuletillas(mul)]] : []),
   ];
   document.getElementById("sermon-nav").innerHTML =
     secciones.map(([id]) => `<button data-seccion="${id}">${NAV_SERMON[id]}</button>`).join("") +

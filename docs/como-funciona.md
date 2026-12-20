@@ -106,15 +106,18 @@ Con `mirame recalcular` se reclasifica desde `fotogramas.csv` con otros umbrales
 
 ## 10. Estructura del sermón (opcional)
 
-Con una clave de IA, `mirame estructura` (o el botón «Analizar estructura» de la app) toma la misma transcripción y hace tres tipos de consulta a un modelo de lenguaje:
+Con una clave de IA, `mirame estructura` (o el botón «Analizar estructura» de la app) toma la misma transcripción y hace cuatro tipos de consulta a un modelo de lenguaje:
 
 1. **Estructura, argumento y clímax**, con el sermón completo: el tema, las partes y la frase en que el predicador hace la transición a cada una, si la estructura es clara, si anunció sus puntos en voz alta (con el minuto y las palabras de cada anuncio), si la introducción (vaya antes o después de la oración inicial) prepara el argumento principal o habla de otra cosa, los pasos del argumento y el clímax.
 2. **Evangelio y aplicaciones**, con el sermón completo: cada momento en que habla de la persona o la obra de Cristo, con el aspecto que toca (encarnación, vida, muerte, resurrección, ascensión, reinado, segunda venida…), y cada llamado concreto a los oyentes, con la parte del pasaje en que se apoya. Las menciones de paso («en el nombre de Jesús» al orar) no cuentan.
 3. **Pasajes citados**, en ventanas de 8 minutos para no dejar ninguno: cada referencia y si fue leída, citada de memoria, mencionada o aludida. La misma referencia repetida en menos de 45 segundos cuenta una vez.
+4. **Muletillas**, en las mismas ventanas de 8 minutos: cada vez que el predicador dice una palabra o expresión de relleno («o sea», «este», «¿verdad?»), con la frase donde está.
 
 «Anunció sus puntos» se refiere a los puntos principales del sermón. Una lista dentro de un punto («fueron tres cosas…», «número dos…») se muestra con su minuto, marcada como «lista dentro de un punto», pero no cuenta como anunciar los puntos.
 
 El modelo no da minutos: señala el **número de frase** de la transcripción, y el tiempo sale de ahí. Así un minuto del reporte siempre corresponde a algo que se dijo, aunque el modelo se equivoque al interpretarlo. Lo que apunta a una frase que no existe se descarta.
+
+**Muletillas.** El modelo decide qué es relleno y qué no: «este pasaje» o un «entonces» que saca una consecuencia no cuentan. Mírame comprueba que cada una esté de verdad en la frase señalada (o en una vecina) y de ahí salen las veces y los minutos; lo que no está en la transcripción se descarta. Una expresión es muletilla si aparece al menos 3 veces y, en promedio, al menos una vez cada 5 minutos; las demás se listan como ocasionales. Si ninguna llega, el reporte dice que no se detectaron muletillas. Whisper suele omitir los sonidos de relleno («eh», «mmm»), así que esas pausas no entran en la cuenta.
 
 El resultado queda en `estructura.json` (lo que muestra la pestaña «Sermón» del reporte) y en `estructura.md` (el mismo contenido como texto). Este paso no toca las cifras de la mirada. El reporte cruza las dos cosas en un punto: en cada parte del sermón dice qué porcentaje del tiempo el predicador miró a la congregación.
 
@@ -141,6 +144,6 @@ Como ejemplo, un sermón de 35:36 con solo la clave de OpenAI y los modelos por 
 | Lecturas y oración (sección 6) | `gpt-5.4` | 5 | 0,04 |
 | Estructura del sermón (sección 10) | `gpt-5.5` | 7 | 0,73 |
 
-Tres cuartas partes del costo son la estructura del sermón, y dentro de ella lo más caro es buscar los pasajes citados: el modelo razona mucho en cada ventana de 8 minutos. Casi todo crece con los minutos del recorte, así que recortar solo la predicación también ahorra.
+Tres cuartas partes del costo son la estructura del sermón, y dentro de ella lo más caro es buscar los pasajes citados: el modelo razona mucho en cada ventana de 8 minutos. Casi todo crece con los minutos del recorte, así que recortar solo la predicación también ahorra. El ejemplo se midió antes de que existiera la consulta de muletillas, que agrega una por cada ventana de 8 minutos: su costo todavía no está medido.
 
 Es un ejemplo, no una tarifa: los precios cambian y el modelo no gasta lo mismo en cada corrida. El desglose por consulta, cómo estimar otro sermón y cómo gastar menos están en [costos-openai.md](costos-openai.md).

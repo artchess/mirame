@@ -392,7 +392,7 @@ def construir() -> argparse.ArgumentParser:
                    help="no consultar a la IA: aplicar lecturas.json tal como está (p. ej. editado a mano)")
     p.set_defaults(fn=cmd_lecturas)
 
-    p = sub.add_parser("estructura", help="estructura, argumento, evangelio, aplicaciones y pasajes del sermón "
+    p = sub.add_parser("estructura", help="estructura, argumento, evangelio, aplicaciones, pasajes y muletillas del sermón "
                                           "(requiere clave de IA)")
     p.add_argument("carpeta", help="id del análisis o ruta de su carpeta")
     p.add_argument("--retranscribir", action="store_true", help="volver a transcribir aunque exista")

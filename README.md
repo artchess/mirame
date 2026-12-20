@@ -3,7 +3,7 @@
 **¿Hacia dónde mira el predicador, y hacia dónde apunta su sermón?** Mírame toma el video de un sermón y responde las dos preguntas:
 
 - **Hacia dónde mira el predicador.** Segundo a segundo, cuánto tiempo mira a la congregación y cuánto baja la vista a sus notas. Corre en tu computadora, sin cuentas ni suscripciones.
-- **Hacia dónde apunta el sermón** (opcional, con una clave de IA). La estructura y sus transiciones, el argumento y el clímax, cómo se conectó el pasaje con el evangelio de Cristo, las aplicaciones a la congregación y los pasajes bíblicos citados. Cada cosa con su minuto y segundo, para ir a ese momento del video con un clic.
+- **Hacia dónde apunta el sermón** (opcional, con una clave de IA). La estructura y sus transiciones, el argumento y el clímax, cómo se conectó el pasaje con el evangelio de Cristo, las aplicaciones a la congregación, los pasajes bíblicos citados y las muletillas del predicador. Cada cosa con su minuto y segundo, para ir a ese momento del video con un clic.
 
 <p>
   <img src="docs/img/mirando-notas.jpg" width="49%" alt="Reporte de Mírame: el predicador mira sus notas, con la cabeza inclinada">
@@ -51,6 +51,7 @@ Este añadido nace de un grupo de predicación expositiva en la Iglesia Evangél
 - **El evangelio:** cómo se conectó el pasaje con el evangelio de Cristo y qué aspecto se mencionó (su vida, su muerte, su resurrección, su obra, su segunda venida, su reinado).
 - **Las aplicaciones** a la congregación: a quién van dirigidas y en qué se apoyan.
 - **Los pasajes bíblicos** leídos, citados o aludidos.
+- **Las muletillas** del predicador: cuáles usa, cuántas veces y en qué minutos. Si no tiene, lo dice.
 - **Las dos cosas juntas:** cuánto miró a la congregación en cada parte del sermón.
 
 Todo va con su minuto y segundo en la pestaña «Sermón» del reporte: un clic lleva el video a ese momento, y el análisis completo se copia como texto.
@@ -68,10 +69,11 @@ Todo va con su minuto y segundo en la pestaña «Sermón» del reporte: un clic 
 Es opcional y necesita una clave de IA. Trabaja sobre la transcripción, no sobre el video:
 
 1. **Transcribe el audio** con Whisper. Cada frase queda numerada, con su segundo de inicio y de fin.
-2. **Hace tres consultas a un modelo de lenguaje**, con las frases numeradas:
+2. **Hace cuatro tipos de consulta a un modelo de lenguaje**, con las frases numeradas:
    - *Estructura, argumento y clímax*, con el sermón completo.
    - *Evangelio y aplicaciones*, con el sermón completo.
    - *Pasajes citados*, en ventanas de 8 minutos para no dejar ninguno. La misma referencia repetida en menos de 45 segundos cuenta una vez.
+   - *Muletillas*, en las mismas ventanas. El modelo marca cada vez que aparece una y Mírame las cuenta sobre la transcripción.
 3. **El modelo no da minutos.** Señala el número de la frase, y el tiempo sale de la transcripción. Así cada minuto del reporte corresponde a algo que se dijo. Lo que apunta a una frase que no existe se descarta.
 4. **Describe, no completa.** Se le pide registrar solo lo que el predicador dijo, con citas literales, y no lo que un buen sermón debería tener. Un punto figura como «anunciado» solo si se dijo en voz alta, y las menciones de paso a Cristo («en el nombre de Jesús» al orar) no cuentan como evangelio.
 5. **Cruza el resultado con la mirada.** En cada parte del sermón dice qué porcentaje del tiempo el predicador miró a la congregación. Las cifras de la mirada no cambian.
@@ -195,6 +197,7 @@ Con una clave de IA puedes marcar además «Separar la lectura bíblica y la ora
 - **Evangelio:** cómo se conectó el pasaje con Cristo y qué aspectos se mencionaron (su vida, su muerte, su resurrección, su reinado, su segunda venida…).
 - **Aplicaciones:** cada llamado a los oyentes, a quién va dirigido y en qué parte del pasaje se apoya.
 - **Pasajes citados:** cada referencia bíblica, leída, citada de memoria, mencionada o aludida.
+- **Muletillas:** cada una con las veces que se dijo, cada cuánto aparece, sus minutos y tres frases de ejemplo. Si no se detectó ninguna, lo dice. Los sonidos como «eh» o «mmm» no cuentan: la transcripción automática suele omitirlos.
 
 Un clic en cualquier minuto lleva el video a ese momento y lo reproduce. Sobre la línea de tiempo aparece una franja con las partes del sermón y una estrella en el clímax. **Copiar** deja el análisis completo en el portapapeles como texto.
 
