@@ -32,7 +32,7 @@ class ProgresoWeb(Progreso):
 @dataclass
 class Trabajo:
     id: int
-    tipo: str                       # "analizar" | "lecturas" | "estructura"
+    tipo: str                       # "analizar" | "lecturas" | "estructura" | "publicar" | "actualizar"
     titulo: str
     funcion: Callable[[ProgresoWeb], str | None]   # devuelve el id del análisis
     estado: str = "en_cola"         # en_cola | corriendo | listo | error | cancelado

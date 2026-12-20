@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from importlib import resources
 from pathlib import Path
 
@@ -43,9 +44,26 @@ def _estructura(carpeta: Path, titulo: str) -> tuple[dict | None, str | None]:
         return None, None
 
 
-def generar(carpeta: Path) -> Path:
+def _sin_rutas(resumen: dict) -> dict:
+    """El resumen sin rutas de esta computadora: de un video local solo queda el nombre del archivo."""
+    video = dict(resumen.get("video") or {})
+    origen = video.get("origen")
+    if isinstance(origen, str) and not re.match(r"^https?://", origen):
+        video["origen"] = re.split(r"[\\/]", origen)[-1]
+    return {**resumen, "video": video}
+
+
+def generar(carpeta: Path, destino: Path | None = None, para_publicar: bool = False) -> Path:
+    """Escribe el reporte en `destino` (por defecto, `reporte.html` en la carpeta del análisis).
+
+    Con `para_publicar`, el reporte no lleva rutas de esta computadora: la carpeta del
+    análisis queda en su nombre y el origen del video, en el nombre del archivo. Es la
+    copia que se sube al publicar; el reporte local no cambia.
+    """
     carpeta = carpeta.resolve()
     resumen = leer_resumen(carpeta)
+    if para_publicar:
+        resumen = _sin_rutas(resumen)
     fot = leer_fotogramas(carpeta)
     seg = pd.read_csv(carpeta / "segundos.csv")
     idx = {c: i for i, c in enumerate(CLASES)}
@@ -54,7 +72,7 @@ def generar(carpeta: Path) -> Path:
     sermon, sermon_texto = _estructura(carpeta, titulo_video)
     datos = {
         "titulo": titulo_video,
-        "carpeta": str(carpeta),
+        "carpeta": carpeta.name if para_publicar else str(carpeta),
         "duracion": resumen["video"]["duracion_analizada"],
         "ancho": resumen["video"].get("ancho", 1280),
         "alto": resumen["video"].get("alto", 720),
@@ -83,6 +101,6 @@ def generar(carpeta: Path) -> Path:
             .replace("/*JS*/", js)
             .replace("/*DATOS*/", json.dumps(datos, ensure_ascii=False, separators=(",", ":"))
                      .replace("</", "<\\/")))
-    destino = carpeta / "reporte.html"
+    destino = destino or carpeta / "reporte.html"
     destino.write_text(html)
     return destino

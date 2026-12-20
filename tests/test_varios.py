@@ -303,3 +303,23 @@ def test_avance_general_pondera_las_etapas():
     p.etapa_nueva("Midiendo la mirada")
     p.fraccion = 0.5
     assert 0.55 < p.general() < 0.65      # 20 de 85 hechos + la mitad de 65
+
+
+# ---------------------------------------------------------------- red
+def test_se_prueba_ipv4_antes_que_ipv6(monkeypatch):
+    import socket
+
+    from mirame import red
+
+    v6a = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::1", 443, 0, 0))
+    v6b = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::2", 443, 0, 0))
+    v4a = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443))
+    v4b = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.2", 443))
+    monkeypatch.setattr(red, "_original", lambda *a, **k: [v6a, v6b, v4a, v4b])
+    monkeypatch.setattr(socket, "getaddrinfo", socket.getaddrinfo)   # se restaura al terminar la prueba
+
+    red.preferir_ipv4()
+
+    assert socket.getaddrinfo("ejemplo.org", 443) == [v4a, v4b, v6a, v6b]   # IPv4 primero, mismo orden interno
+    monkeypatch.setattr(red, "_original", lambda *a, **k: [v6a, v6b])
+    assert socket.getaddrinfo("solo-ipv6.ejemplo.org", 443) == [v6a, v6b]   # sin IPv4, queda como estaba

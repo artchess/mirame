@@ -257,6 +257,22 @@
       <p class="nota" id="en-uso"></p>
 
       <div class="estado-claves" id="estado-claves"></div>
+
+      <h2>Publicar análisis (opcional)</h2>
+      <p class="nota">Para compartir un análisis con un enlace y una contraseña hace falta un servicio de Mírame Publica.
+        Quien lo administra te da la dirección y tu clave de publicador. Sin esto, todo sigue en tu computadora.</p>
+      <label class="campo"><span>Dirección del servicio</span>
+        <input name="publicar_url" type="url" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
+      <label class="campo"><span>Clave de publicador</span>
+        <div class="con-boton">
+          <input name="publicar_clave" type="password" placeholder="mp_…" spellcheck="false" autocomplete="off">
+          <button type="button" class="secundario chico" data-ver="publicar_clave">Ver</button>
+          <button type="button" class="secundario chico" data-probar="publicar">Probar</button>
+        </div>
+      </label>
+      <div class="resultado-prueba" id="prueba-publicar"></div>
+      <div class="estado-claves" id="estado-publicar"></div>
+
       <div class="error" id="error-ajustes" hidden></div>
       <div class="acciones-form">
         <span class="nota" id="guardado-en"></span>

@@ -155,12 +155,90 @@ def cmd_borrar(a):
 
     carpeta = _carpeta(a.id)
     f = biblioteca.ficha(carpeta)
+    if f["publicacion"]:
+        sys.exit(f"Ese análisis está publicado. Primero retíralo con `mirame despublicar {carpeta.name}`: "
+                 "si lo borras así, el enlace seguiría funcionando.")
     if not a.si:
         r = input(f"¿Borrar «{f['titulo']}» ({f['megabytes']} MB)? [s/N] ").strip().lower()
         if r not in ("s", "si", "sí", "y", "yes"):
             sys.exit("No se borró nada.")
     biblioteca.borrar(carpeta.name)
     print(f"Borrado: {carpeta}")
+
+
+# ---------------------------------------------------------------- publicar
+def _pedir_contrasena(pregunta: str) -> str:
+    """La contraseña no se muestra al escribirla. Sin terminal (un script), se lee de la entrada."""
+    import getpass
+
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\n")
+    contrasena = getpass.getpass(f"{pregunta}: ")
+    if getpass.getpass("Escríbela otra vez: ") != contrasena:
+        sys.exit("Las dos contraseñas no coinciden. No se publicó nada.")
+    return contrasena
+
+
+def _mostrar_publicacion(datos: dict, verbo: str) -> None:
+    print(f"\n{verbo}. Enlace para compartir:\n\n  {datos['enlace']}\n")
+    from datetime import datetime
+
+    caduca = datetime.fromisoformat(datos["caduca"]).astimezone().strftime("%d/%m/%Y")
+    from . import publicar
+
+    print(f"Funciona hasta el {caduca}. Después de escribir la contraseña, "
+          f"el acceso dura {publicar.duracion(datos['sesion_horas'])}.")
+    print("Entrega la contraseña por otro medio: no va en el enlace.")
+
+
+def cmd_publicar(a):
+    """Sube el reporte y el video a un servicio Mírame Publica y muestra el enlace."""
+    from . import publicar
+
+    carpeta = _carpeta(a.carpeta)
+    try:
+        publicar.comprobar_configuracion()   # antes de preguntar la contraseña
+        limites = publicar.limites()
+        publicar.comprobar(limites, caduca_dias=a.caduca, sesion_horas=a.sesion)
+        contrasena = _pedir_contrasena("Contraseña para quien lo va a ver")
+        publicar.comprobar(limites, contrasena=contrasena)
+        datos = publicar.publicar(carpeta, contrasena, caduca_dias=a.caduca, sesion_horas=a.sesion)
+    except publicar.ErrorPublicar as e:
+        sys.exit(str(e))
+    _mostrar_publicacion(datos, "Publicado")
+
+
+def cmd_actualizar(a):
+    """Sube lo que cambió de un análisis ya publicado. El enlace no cambia."""
+    from . import publicar
+
+    carpeta = _carpeta(a.carpeta)
+    try:
+        limites = publicar.limites()
+        publicar.comprobar(limites, caduca_dias=a.caduca, sesion_horas=a.sesion)
+        contrasena = _pedir_contrasena("Contraseña nueva") if a.contrasena else None
+        publicar.comprobar(limites, contrasena=contrasena)
+        datos = publicar.actualizar(carpeta, contrasena=contrasena, caduca_dias=a.caduca, sesion_horas=a.sesion)
+    except publicar.ErrorPublicar as e:
+        sys.exit(str(e))
+    _mostrar_publicacion(datos, "Actualizado")
+
+
+def cmd_despublicar(a):
+    """Retira la publicación: el enlace deja de funcionar. El análisis local no se toca."""
+    from . import publicar
+
+    carpeta = _carpeta(a.carpeta)
+    actual = publicar.estado(carpeta)
+    if actual and not a.si:
+        r = input(f"¿Retirar la publicación {actual.get('enlace')}? El enlace dejará de funcionar. [s/N] ")
+        if r.strip().lower() not in ("s", "si", "sí", "y", "yes"):
+            sys.exit("No se retiró nada.")
+    try:
+        publicar.despublicar(carpeta)
+    except publicar.ErrorPublicar as e:
+        sys.exit(str(e))
+    print("Publicación retirada. El análisis sigue en tu computadora.")
 
 
 # ---------------------------------------------------------------- muestras
@@ -340,6 +418,27 @@ def construir() -> argparse.ArgumentParser:
     p.add_argument("--si", action="store_true", help="no pedir confirmación")
     p.set_defaults(fn=cmd_borrar)
 
+    p = sub.add_parser("publicar", help="compartir un análisis con un enlace y una contraseña "
+                                        "(requiere un servicio Mírame Publica)")
+    p.add_argument("carpeta", help="id del análisis o ruta de su carpeta")
+    p.add_argument("--caduca", type=int, metavar="DÍAS", help="días que funciona el enlace")
+    p.add_argument("--sesion", type=int, metavar="HORAS",
+                   help="horas que dura el acceso después de escribir la contraseña")
+    p.set_defaults(fn=cmd_publicar)
+
+    p = sub.add_parser("actualizar", help="subir lo que cambió de un análisis publicado; el enlace no cambia")
+    p.add_argument("carpeta", help="id del análisis o ruta de su carpeta")
+    p.add_argument("--contrasena", action="store_true", help="cambiar la contraseña (se pregunta)")
+    p.add_argument("--caduca", type=int, metavar="DÍAS", help="días que funciona el enlace, desde hoy")
+    p.add_argument("--sesion", type=int, metavar="HORAS",
+                   help="horas que dura el acceso después de escribir la contraseña")
+    p.set_defaults(fn=cmd_actualizar)
+
+    p = sub.add_parser("despublicar", help="retirar un análisis publicado; el enlace deja de funcionar")
+    p.add_argument("carpeta", help="id del análisis o ruta de su carpeta")
+    p.add_argument("--si", action="store_true", help="no pedir confirmación")
+    p.set_defaults(fn=cmd_despublicar)
+
     p = sub.add_parser("reporte", help="regenerar reporte.html")
     p.add_argument("carpeta")
     p.add_argument("--abrir", action="store_true", help="abrirlo en el navegador")
@@ -376,6 +475,9 @@ def construir() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
+    from . import red
+
+    red.preferir_ipv4()   # en redes con IPv6 sin salida, cada conexión esperaría de más
     ap = construir()
     a = ap.parse_args(argv)
     if a.cmd is None:

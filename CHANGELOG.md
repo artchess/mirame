@@ -6,6 +6,8 @@ Todos los cambios relevantes de Mírame. El formato sigue [Keep a Changelog](htt
 
 ### Agregado
 
+- **Publicar un análisis** para compartirlo con un enlace y una contraseña (opcional, [#10](https://github.com/jacomv/mirame/issues/10)): sube el reporte y el video a un servicio Mírame Publica. Botones «Publicar», «Actualizar publicación» y «Despublicar» en la Biblioteca, sección «Publicar análisis» en Ajustes y comandos `mirame publicar`, `mirame actualizar` y `mirame despublicar`. Se configura con la dirección del servicio y una clave de publicador (o `MIRAME_PUBLICAR_URL` y `MIRAME_PUBLICAR_CLAVE`); sin ellas Mírame se comporta como siempre. La contraseña no va en el enlace ni se guarda. La Biblioteca muestra hasta cuándo funciona el enlace y cuánto dura cada acceso; el diálogo de publicar muestra los máximos del servicio y avisa ahí mismo si algo se pasa. Lo que se subió queda anotado en `publicacion.json`. El reporte que se sube es una copia sin rutas de la computadora.
+- **Mírame Publica** ([`mirame-publica`](https://github.com/artchess/mirame-publica)): el servicio que recibe las publicaciones. Es un proyecto aparte, en su propio repositorio, con FastAPI, que se despliega en Azure Container Apps con escala a cero y guarda los archivos en Azure Blob Storage. La app de escritorio no gana ninguna dependencia.
 - **Estructura del sermón** con IA (opcional): pestaña «Sermón» en el reporte con las partes y sus transiciones, si la estructura es clara, si se anunciaron los puntos y si la introducción va acorde con el argumento, el argumento y el clímax, la conexión con el evangelio, las aplicaciones y los pasajes citados. Cada cosa con su minuto, y un clic lleva el video ahí. Comando `mirame estructura`, botón «Analizar estructura» en la Biblioteca y casilla en «Nuevo análisis». Guarda `estructura.json` y `estructura.md`.
 - «Anunció sus puntos» muestra cada anuncio con su minuto y sus palabras, y distingue los puntos del sermón de una lista dentro de un punto, que ya no cuenta como anunciar los puntos.
 - **Clave de OpenAI** como alternativa o complemento a la de Groq: transcribe con `whisper-1` y analiza el texto con los modelos de OpenAI.
@@ -14,10 +16,12 @@ Todos los cambios relevantes de Mírame. El formato sigue [Keep a Changelog](htt
 
 ### Cambiado
 
+- **El reporte se adapta al teléfono y a la tableta.** En pantallas angostas el video se queda fijo arriba mientras se recorre lo demás, tocarlo reproduce o pausa, los botones tienen altura para el dedo y la pestaña «Sermón» se desplaza con la página. Con el teléfono acostado, el video no ocupa toda la pantalla. El video se puede ocultar con «Ocultar video» para leer el análisis: arriba queda fija una barra con reproducir, el reloj y «Mostrar video», y si el sermón se estaba reproduciendo se sigue oyendo. La vista de escritorio y las capturas no cambian.
 - Lecturas y oración: instrucciones más estrictas sobre qué es una oración, y un aviso en el reporte si más del 15 % del sermón quedó excluido por estar marcado como oración.
 
 ### Arreglado
 
+- En redes que entregan una dirección IPv6 sin salida a internet, cada conexión a YouTube o a la IA esperaba de 20 segundos a varios minutos antes de usar IPv4, y un análisis podía tardar horas. Ahora Mírame prueba IPv4 primero.
 - La transcripción detecta cuando Whisper se queda repitiendo una frase o unas palabras sobre silencio o música, vuelve a pedir solo esa parte en pedazos más cortos y descarta las frases inventadas.
 - Con Groq, las consultas al modelo de lenguaje piden una respuesta más larga (hasta 16 000 tokens). Antes Groq la cortaba en unos 3000, razonamiento incluido, y la estructura del sermón fallaba con un error 400 (`json_validate_failed`).
 

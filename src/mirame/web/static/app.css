@@ -213,3 +213,13 @@ code { font-size: 13px; background: var(--fondo); padding: 1px 5px; border-radiu
 @media (max-width: 720px) {
   .video-elegido, .fila-tramo { grid-template-columns: 1fr; }
 }
+
+/* Publicación de un análisis: estado, enlace y formulario del modal */
+.publicacion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; padding-top: 10px;
+  border-top: 1px solid var(--linea); font-size: 13px; color: var(--suave); }
+.publicacion a { color: var(--texto); font-weight: 600; overflow-wrap: anywhere; }
+.dos-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#modal-texto .campo { text-align: left; margin-top: 14px; }
+#modal-texto .error { margin-top: 10px; }
+#modal-texto .nota:empty { display: none; }
+@media (max-width: 560px) { .dos-campos { grid-template-columns: 1fr; } }
