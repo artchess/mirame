@@ -42,6 +42,8 @@ Por qué cada parte:
 
 Si la postura habitual calculada no es la correcta, se puede fijar a mano con `--base` o calcular desde un tramo con `--calibrar mm:ss-mm:ss`.
 
+**Cabeza girada (opcional, por análisis).** El pitch mide el cabeceo. Cuando el predicador lee con la cabeza girada y ladeada, parte de la bajada se reparte en los otros dos ángulos y el pitch se queda corto: puede marcar +3° con el rostro apuntando 20° hacia abajo. `mirame recalcular <análisis> --direccion-rostro` calcula cuánto apunta el rostro hacia abajo con los tres ángulos y usa ese valor cuando es mayor que el pitch. No vuelve a procesar el video, queda anotado en `resumen.json` y se quita con `--no-direccion-rostro`. Está apagado por defecto y no forma parte del método 3: un análisis recalculado así no es comparable al décimo con los demás.
+
 ## 4. Por segundo, episodios y miradas
 
 - **Por segundo:** cada segundo toma la clase mayoritaria de sus fotogramas. Los porcentajes se calculan sobre los segundos con rostro visible.

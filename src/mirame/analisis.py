@@ -38,6 +38,23 @@ class Parametros:
     ojos_cabeza_min: float = -8.0                   # con la cabeza levantada más que esto, ojos cerrados no es leer
     zona_dudosa: float = 5.0                        # ± grados alrededor del umbral donde deciden los ojos
     ojos_zona: float = 0.25                         # en esa franja, ojos por encima de esto = mira abajo
+    # Opcional, por análisis (`mirame recalcular --direccion-rostro`): ver `inclinacion`.
+    direccion_rostro: bool = False
+
+
+def inclinacion(df: pd.DataFrame, direccion_rostro: bool = False) -> pd.Series:
+    """Grados que baja la cabeza en cada fotograma: el pitch.
+
+    Con la cabeza girada y ladeada, parte de la bajada se reparte en el yaw y el roll y
+    el pitch se queda corto. Con `direccion_rostro` se calcula cuánto apunta el rostro
+    hacia abajo con los tres ángulos y se toma ese valor cuando es mayor que el pitch.
+    """
+    if not direccion_rostro or not {"yaw", "roll"} <= set(df.columns):
+        return df.pitch
+    p, y, r = (np.radians(df[c].astype(float)) for c in ("pitch", "yaw", "roll"))
+    seno = np.cos(r) * np.sin(p) - np.sin(r) * np.cos(p) * np.sin(y)
+    rostro = np.degrees(np.arcsin(np.clip(seno, -1, 1)))
+    return df.pitch.where(~(rostro > df.pitch), rostro)
 
 
 def calibrar(df: pd.DataFrame, p: Parametros) -> tuple[float, str]:
@@ -80,8 +97,12 @@ def rachas_minimas(mascara: np.ndarray, n: int) -> np.ndarray:
 
 
 def clasificar(df: pd.DataFrame, p: Parametros) -> tuple[pd.DataFrame, float, str]:
-    """Agrega la columna `clase` a fotogramas. Devuelve (df, pitch_base, metodo)."""
+    """Agrega las columnas `clase` e `inclinacion` a fotogramas. Devuelve (df, pitch_base, metodo).
+
+    Todo se decide con la inclinación (ver `inclinacion`); `pitch` queda como se midió."""
     df = df.copy()
+    medido = df.pitch
+    df["pitch"] = df["inclinacion"] = inclinacion(df, p.direccion_rostro)
     df["rostro"] = df.rostro.astype(bool)
     excl = np.zeros(len(df), bool)
     for a, b in p.excluir:
@@ -111,13 +132,17 @@ def clasificar(df: pd.DataFrame, p: Parametros) -> tuple[pd.DataFrame, float, st
     clase = np.where(df.rostro, clase, SIN_DATO)
     clase = np.where(df.excluido_, EXCLUIDO, clase)
     df["clase"] = clase
+    df["pitch"] = medido
     return df.drop(columns="excluido_"), base, metodo
 
 
 def por_segundo(df: pd.DataFrame, corte: float) -> pd.DataFrame:
     """Una fila por segundo con la clase mayoritaria. En empate entre congregación y
-    abajo decide el pitch promedio; en empate con sin_dato gana la clase con dato."""
+    abajo decide el pitch promedio; en empate con sin_dato gana la clase con dato.
+    El `pitch` del segundo es la inclinación con que se clasificó."""
     filas = []
+    if "inclinacion" in df.columns:
+        df = df.assign(pitch=df.inclinacion)
     seg = np.floor(df.t.values + 1e-6).astype(int)
     for s, grupo in df.groupby(seg, sort=True):
         cuentas = grupo.clase.value_counts()
@@ -300,6 +325,7 @@ def resumir(df: pd.DataFrame, seg: pd.DataFrame, p: Parametros, base: float, met
             "ojos_cabeza_min": p.ojos_cabeza_min,
             "zona_dudosa": p.zona_dudosa,
             "ojos_zona": p.ojos_zona,
+            "direccion_rostro": p.direccion_rostro,
             "metodo": "cabeza" if p.umbral_ojos is None else "cabeza + ojos",
             "metodo_version": METODO,
             "version": __version__,
@@ -400,6 +426,7 @@ def parametros_de(resumen: dict) -> Parametros:
         ojos_cabeza_min=pr.get("ojos_cabeza_min", Parametros.ojos_cabeza_min),
         zona_dudosa=pr.get("zona_dudosa", Parametros.zona_dudosa),
         ojos_zona=pr.get("ojos_zona", Parametros.ojos_zona),
+        direccion_rostro=bool(pr.get("direccion_rostro", False)),
     )
 
 
@@ -416,7 +443,9 @@ def texto_resumen(r: dict) -> str:
         (f"  Abajo solo por los ojos (cabeza recta): {r['pct_abajo_solo_ojos']} %\n"
          if r.get("pct_abajo_solo_ojos") is not None and r["parametros"].get("umbral_ojos") is not None else "") +
         f"  Calibración: pitch {r['parametros']['pitch_calibracion']}° "
-        f"({r['parametros']['metodo_calibracion']}), abajo desde {r['parametros']['corte_abajo']}°",
+        f"({r['parametros']['metodo_calibracion']}), abajo desde {r['parametros']['corte_abajo']}°"
+        + ("\n  Inclinación: dirección del rostro (cuenta el giro y el ladeo de la cabeza)"
+           if r["parametros"].get("direccion_rostro") else ""),
     ]
     c = r.get("contacto")
     if c:

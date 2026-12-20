@@ -85,7 +85,8 @@ document.getElementById("metodo").textContent =
   `MediaPipe a ${num(P.fps, P.fps % 1 ? 1 : 0)} fotogramas/s. «Abajo» = cabeza más de ${P.umbral}° por debajo de su posición habitual ` +
   `(${num(P.pitch_calibracion)}°, ${P.metodo_calibracion})` +
   (P.umbral_ojos != null ? ` u ojos bajados (≥ ${num(P.umbral_ojos, 2)})` : "") +
-  `. Porcentajes sobre los segundos con rostro visible.` +
+  `.` + (P.direccion_rostro ? ` La inclinación cuenta el giro y el ladeo de la cabeza.` : "") +
+  ` Porcentajes sobre los segundos con rostro visible.` +
   (B ? ` Lecturas y oraciones marcadas por un modelo de lenguaje sobre la transcripción.`
      : ` Sin transcripción: la lectura bíblica cuenta como mirar abajo; con una clave de Whisper (p. ej. Groq) el resultado es más fino.`) +
   (P.metodo_version ? ` Método ${P.metodo_version}.` : "");

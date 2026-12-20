@@ -11,6 +11,7 @@ Todos los cambios relevantes de Mírame. El formato sigue [Keep a Changelog](htt
 - **Clave de OpenAI** como alternativa o complemento a la de Groq: transcribe con `whisper-1` y analiza el texto con los modelos de OpenAI.
 - **Qué API usar** (Ajustes, campo `api` de la configuración o `MIRAME_API`): «Solo OpenAI» o «Solo Groq» hacen la transcripción y el análisis con esa API aunque haya otras claves. Sin elegir, sigue lo automático: Groq transcribe y OpenAI analiza. Ajustes muestra quién hace cada paso.
 - Documentación: costos de ejemplo de un sermón con OpenAI y con Groq (`docs/costos-openai.md`, `docs/costos-groq.md`).
+- `mirame recalcular --direccion-rostro` (opcional, por análisis): mide cuánto apunta el rostro hacia abajo contando el giro y el ladeo de la cabeza, para quien lee con la cabeza girada. Apagado por defecto; el método no cambia.
 
 ### Cambiado
 

@@ -155,6 +155,24 @@ def test_recalcular_conserva_la_calibracion_por_tramo(tmp_path):
     assert analisis.parametros_de(r).calibrar == (0.0, 5.0)
 
 
+def test_direccion_del_rostro_cuenta_el_giro_y_el_ladeo(tmp_path):
+    # Cabeza girada 40° y ladeada 30°: el pitch dice +5°, pero el rostro apunta unos 23° abajo.
+    df = fotogramas([5] * 8).assign(yaw=40.0, roll=-30.0)
+    normal, _, _ = analisis.clasificar(df, Parametros(base=0))
+    assert set(normal.clase) == {CONGREGACION}
+    girado, _, _ = analisis.clasificar(df, Parametros(base=0, direccion_rostro=True))
+    assert set(girado.clase) == {ABAJO} and 22 < girado.inclinacion[0] < 25
+    assert list(girado.pitch) == [5.0] * 8                      # lo medido no se toca
+    # De frente no cambia nada, y nunca resta: ladeada al otro lado se queda con el pitch.
+    assert list(analisis.inclinacion(df.assign(yaw=0.0, roll=0.0), True)) == [5.0] * 8
+    assert list(analisis.inclinacion(df.assign(roll=30.0), True)) == [5.0] * 8
+    # Se guarda con el análisis y se conserva al recalcular; fotogramas.csv sigue con el pitch medido.
+    r = analisis.guardar(tmp_path, df, Parametros(base=0, direccion_rostro=True), {})
+    assert r["pct_abajo"] == 100 and analisis.parametros_de(r).direccion_rostro is True
+    assert list(analisis.leer_fotogramas(tmp_path).pitch) == [5.0] * 8
+    assert analisis.parametros_de(analisis.guardar(tmp_path, df, Parametros(base=0), {})).direccion_rostro is False
+
+
 def test_en_la_franja_dudosa_deciden_los_ojos():
     # Cabeza a +17° (cerca del umbral de 15°): con los ojos arriba mira a la gente;
     # con los ojos algo bajos, lee. Pasada la franja (+25°) es abajo siempre.

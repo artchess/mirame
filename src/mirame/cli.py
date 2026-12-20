@@ -136,6 +136,8 @@ def cmd_recalcular(a):
         cambios["umbral_ojos"] = a.umbral_ojos
     if a.solo_cabeza:
         cambios["umbral_ojos"] = None
+    if a.direccion_rostro is not None:
+        cambios["direccion_rostro"] = a.direccion_rostro
     print(analisis.texto_resumen(proceso.recalcular(_carpeta(a.carpeta), cambios)))
 
 
@@ -330,6 +332,9 @@ def construir() -> argparse.ArgumentParser:
     p.add_argument("--ancho-minimo", type=int)
     p.add_argument("--umbral-ojos", type=float)
     p.add_argument("--solo-cabeza", action="store_true")
+    p.add_argument("--direccion-rostro", action=argparse.BooleanOptionalAction,
+                   help="medir cuánto apunta el rostro hacia abajo contando el giro y el ladeo de la cabeza, "
+                        "para quien lee con la cabeza girada (--no-direccion-rostro lo quita)")
     p.set_defaults(fn=cmd_recalcular)
 
     p = sub.add_parser("lista", help="análisis guardados")

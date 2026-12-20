@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .analisis import ABAJO, CONGREGACION, SIN_DATO, leer_fotogramas, leer_resumen
+from .analisis import ABAJO, CONGREGACION, SIN_DATO, inclinacion, leer_fotogramas, leer_resumen
 from .video import formato_tiempo, fotograma_en
 
 COLORES = {CONGREGACION: (74, 163, 22), ABAJO: (11, 158, 245), SIN_DATO: (150, 150, 150)}  # BGR
@@ -19,6 +19,7 @@ TAM = 360
 def generar(carpeta: Path, n: int = 20, semilla: int = 7) -> Path:
     df = leer_fotogramas(carpeta)
     resumen = leer_resumen(carpeta)
+    df["pitch"] = inclinacion(df, bool(resumen["parametros"].get("direccion_rostro")))
     base = resumen["parametros"]["pitch_calibracion"]
     umbral = resumen["parametros"]["umbral"]
     video = carpeta / "video.mp4"

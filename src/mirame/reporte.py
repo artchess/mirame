@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import estructura
-from .analisis import leer_fotogramas, leer_resumen
+from .analisis import inclinacion, leer_fotogramas, leer_resumen
 
 CLASES = ["congregacion", "abajo", "sin_dato", "excluido"]
 
@@ -47,6 +47,8 @@ def generar(carpeta: Path) -> Path:
     carpeta = carpeta.resolve()
     resumen = leer_resumen(carpeta)
     fot = leer_fotogramas(carpeta)
+    # La inclinación que se muestra es la misma con que se clasificó.
+    fot["pitch"] = inclinacion(fot, bool(resumen["parametros"].get("direccion_rostro")))
     seg = pd.read_csv(carpeta / "segundos.csv")
     idx = {c: i for i, c in enumerate(CLASES)}
 
