@@ -442,7 +442,9 @@ function pintar() {
   document.querySelector(".estado-video .inclinacion").style.display = r == null ? "none" : "";
   document.getElementById("sentido").textContent = r == null ? "" :
     (r > CORTE ? " cabeza inclinada" : cs === "abajo" ? " cabeza recta, ojos abajo" : " de su posición habitual");
-  document.getElementById("reloj").innerHTML = `${hms(t)} <small>/ ${hms(DUR)}</small>`;
+  const reloj = `${hms(t)} <small>/ ${hms(DUR)}</small>`;
+  document.getElementById("reloj").innerHTML = reloj;
+  document.getElementById("mini-reloj").innerHTML = reloj;
 
   colocarCursor("cur-pitch", gPitch, t);
   const { izq, ancho } = areaX();
@@ -462,14 +464,37 @@ function colocarCursor(id, chart, t) {
   el.style.height = `${a.bottom - a.top}px`;
 }
 
+// En pantalla angosta el video se puede ocultar (más abajo): sigue sonando, pero ya no entrega cuadros.
+const pantallaGrande = window.matchMedia("(min-width: 1101px)");
+const videoOculto = () => document.body.classList.contains("sin-video") && !pantallaGrande.matches;
+// Un solo bucle a la vez. Con el video a la vista va al ritmo de sus cuadros; oculto, cuatro veces
+// por segundo, que alcanza para el reloj y el cursor de la línea de tiempo.
+let cancelarBucle = null;
 function bucle() {
+  if (cancelarBucle) cancelarBucle();
+  cancelarBucle = null;
   pintar();
-  if (!video.paused && "requestVideoFrameCallback" in video) video.requestVideoFrameCallback(bucle);
-  else if (!video.paused) requestAnimationFrame(bucle);
+  if (video.paused) return;
+  if (videoOculto()) {
+    const id = setTimeout(bucle, 250);
+    cancelarBucle = () => clearTimeout(id);
+  } else if ("requestVideoFrameCallback" in video) {
+    const id = video.requestVideoFrameCallback(bucle);
+    cancelarBucle = () => video.cancelVideoFrameCallback(id);
+  } else {
+    const id = requestAnimationFrame(bucle);
+    cancelarBucle = () => cancelAnimationFrame(id);
+  }
 }
-const btnPlay = document.getElementById("reproducir");
-video.addEventListener("play", () => { btnPlay.textContent = "❚❚ Pausar"; bucle(); });
-video.addEventListener("pause", () => { btnPlay.textContent = "▶ Reproducir"; pintar(); });
+const btnPlay = document.getElementById("reproducir"), miniPlay = document.getElementById("mini-reproducir");
+video.addEventListener("play", () => {
+  btnPlay.textContent = "❚❚ Pausar"; miniPlay.textContent = "❚❚"; miniPlay.setAttribute("aria-label", "Pausar");
+  bucle();
+});
+video.addEventListener("pause", () => {
+  btnPlay.textContent = "▶ Reproducir"; miniPlay.textContent = "▶"; miniPlay.setAttribute("aria-label", "Reproducir");
+  pintar();
+});
 video.addEventListener("seeked", pintar);
 video.addEventListener("loadedmetadata", pintar);
 
@@ -485,6 +510,8 @@ document.getElementById("c-zoom").addEventListener("click", clicEnGrafica(gZoom)
 cinta.addEventListener("click", ev => irA(tiempoEnCinta(ev)));
 
 btnPlay.onclick = () => video.paused ? video.play() : video.pause();
+// Tocar el video también reproduce o pausa: en teléfono el video queda fijo arriba y el botón no siempre está a la vista.
+video.addEventListener("click", () => btnPlay.click());
 document.getElementById("atras").onclick = () => irA(ahora() - 5);
 document.getElementById("adelante").onclick = () => irA(ahora() + 5);
 document.getElementById("sig-episodio").onclick = () => {
@@ -494,7 +521,6 @@ document.getElementById("sig-episodio").onclick = () => {
 };
 // En pantalla grande el video toma el mayor tamaño que cabe en su columna sin scroll,
 // conservando la proporción; los controles quedan justo debajo.
-const pantallaGrande = window.matchMedia("(min-width: 1101px)");
 function ajustarVideo() {
   if (!pantallaGrande.matches) { escenario.style.width = escenario.style.height = ""; return; }
   const col = document.querySelector(".col-video"), trans = document.querySelector(".transporte");
@@ -512,6 +538,28 @@ document.getElementById("ver-resumen").onclick = () => {
     document.body.classList.contains("resumen") ? "Volver al video" : "Resumen";
   setTimeout(redibujar, 0);
 };
+// Ocultar y mostrar el video (pantalla angosta), para leer el análisis sin el video encima.
+// Oculto, lo que se toque sigue llevando el sermón a ese momento: se oye, y la barra fija muestra el reloj.
+const marco = document.getElementById("marco");
+const btnOcultar = document.getElementById("ocultar-video"), btnMostrar = document.getElementById("mostrar-video");
+function ocultarVideo(ocultar) {
+  // Con el video fijo arriba, lo que se está leyendo no se mueve: la página se corre lo mismo que cambió el alto.
+  const fijo = marco.getBoundingClientRect().top <= 1;
+  const ancla = document.querySelector(".recorrido");
+  const antes = ancla.getBoundingClientRect().top;
+  document.body.classList.toggle("sin-video", ocultar);
+  btnOcultar.setAttribute("aria-expanded", String(!ocultar));
+  btnMostrar.setAttribute("aria-expanded", String(!ocultar));
+  const corrido = ancla.getBoundingClientRect().top - antes;
+  if (fijo && corrido) window.scrollBy({ top: corrido, behavior: "instant" });
+  (ocultar ? btnMostrar : btnOcultar).focus({ preventScroll: true });
+  bucle();
+}
+btnOcultar.onclick = () => ocultarVideo(true);
+btnMostrar.onclick = () => ocultarVideo(false);
+miniPlay.onclick = () => btnPlay.click();
+pantallaGrande.addEventListener("change", bucle);
+
 document.addEventListener("keydown", ev => {
   if (ev.target.tagName === "INPUT" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (ev.code === "Space") { ev.preventDefault(); btnPlay.click(); }

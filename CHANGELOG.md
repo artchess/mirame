@@ -14,6 +14,7 @@ Todos los cambios relevantes de Mírame. El formato sigue [Keep a Changelog](htt
 
 ### Cambiado
 
+- **El reporte se adapta al teléfono y a la tableta.** En pantallas angostas el video se queda fijo arriba mientras se recorre lo demás, tocarlo reproduce o pausa, los botones tienen altura para el dedo y la pestaña «Sermón» se desplaza con la página. Con el teléfono acostado, el video no ocupa toda la pantalla. El video se puede ocultar con «Ocultar video» para leer el análisis: arriba queda fija una barra con reproducir, el reloj y «Mostrar video», y si el sermón se estaba reproduciendo se sigue oyendo. La vista de escritorio y las capturas no cambian.
 - Lecturas y oración: instrucciones más estrictas sobre qué es una oración, y un aviso en el reporte si más del 15 % del sermón quedó excluido por estar marcado como oración.
 
 ### Arreglado
